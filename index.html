@@ -1049,10 +1049,12 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         '<div style="display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px"><span style="font-size:22px;font-weight:700">' + plata(r.cobrado) + '</span><span class="muted chico">de ' + plata(r.esperado) + '</span></div>' +
         '<div class="pista" style="height:8px;width:100%"><div style="width:' + pct(r.cobrado, r.esperado) + '%"></div></div>' +
         '<span class="chico">' + (r.falta > 0 ? 'Falta cobrar <b class="mal">' + plata(r.falta) + '</b>' : 'Sin deudas') + ' · ' + r.activos + (r.activos === 1 ? ' alumno' : ' alumnos') + '</span>' +
-        (am ? '<span class="muted chico">' + (pr ? x.clases + (x.clases === 1 ? ' clase' : ' clases') + ' · promedio ' + pr + ' por clase' : 'Sin clases con lista') + '</span>' : '') + '</button>';
+        (am ? '<span class="muted chico">' + (pr ? x.clases + (x.clases === 1 ? ' clase' : ' clases') + ' · promedio ' + pr + ' por clase' : 'Sin clases con lista') + '</span>' : '') +
+        // Se ve como botón (como "Ver asistencias" del Panel) para que quede claro que se toca; la tarjeta entera también anda.
+        '<span class="btn sec" style="min-height:48px;font-size:16px;margin-top:4px">Ver ' + MESES[Number(mes.slice(5)) - 1] + ' ›</span></button>';
     }).join('');
     return '<header><h1>Reportes</h1>' + sync() + '</header><main>' +
-      '<section class="card"><span class="sub">Cobrado en total</span><span class="grande">' + plata(total) + '</span><span class="muted chico">Tocá un mes para verlo en el Panel.</span></section>' +
+      '<section class="card"><span class="sub">Cobrado en total</span><span class="grande">' + plata(total) + '</span></section>' +
       '<section style="display:flex;flex-direction:column;gap:10px">' + cards + '</section></main>';
   }
 
