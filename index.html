@@ -92,9 +92,11 @@ button.card { width: 100%; text-align: left; cursor: pointer; }
 .err { color: var(--debe); font-size: 15px; font-weight: 600; margin: 0; }
 .vacio { text-align: center; color: var(--muted); padding: 24px 8px; margin: 0; }
 nav.barra { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 6px 4px calc(10px + env(safe-area-inset-bottom)); }
-nav.barra > div { max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+nav.barra > div { max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 nav.barra button { background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; min-height: 48px; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; }
 nav.barra button[aria-current="page"] { color: var(--verde-texto); font-weight: 700; }
+/* Con 5 pestañas (Reportes, 4/12): en pantallas muy angostas el texto baja un poco para que "Alumnos" y "Reportes" entren enteros. */
+@media (max-width: 360px) { nav.barra button { font-size: 11px; letter-spacing: -.2px; } }
 .tuto-fondo { position: fixed; inset: 0; background: rgba(28, 36, 32, .55); z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
 .tuto { background: var(--bg); width: 100%; max-width: 520px; border-radius: 24px 24px 0 0; padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; max-height: 92vh; overflow: auto; }
 .tuto h2 { font-size: 24px; }
@@ -584,13 +586,14 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     alumnos: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.5 3.6 5.2"/></svg>',
     cobros: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.2"/></svg>',
     panel: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/></svg>',
+    meses: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
     tilde: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     alerta: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.1"/></svg>'
   };
 
   function barra() {
-    var tabs = [['hoy', 'Grupos'], ['alumnos', 'Alumnos'], ['cobro', 'Cobros'], ['panel', 'Panel']];
-    var actual = { lista: 'hoy', ficha: 'alumnos', editar: 'alumnos', grupos: 'hoy', grupoEdit: 'hoy', grupoCerrar: 'hoy', asist: (S.volverAsist === 'lista' ? 'hoy' : 'panel'), parte: 'panel', meses: 'panel', transf: 'cobro' }[S.vista] || S.vista;
+    var tabs = [['hoy', 'Grupos'], ['alumnos', 'Alumnos'], ['cobro', 'Cobros'], ['panel', 'Panel'], ['meses', 'Reportes']];
+    var actual = { lista: 'hoy', ficha: 'alumnos', editar: 'alumnos', grupos: 'hoy', grupoEdit: 'hoy', grupoCerrar: 'hoy', asist: (S.volverAsist === 'lista' ? 'hoy' : 'panel'), parte: 'panel', transf: 'cobro' }[S.vista] || S.vista;
     return '<nav class="barra" aria-label="Secciones"><div>' + tabs.map(function (t) {
       return '<button data-a="ir" data-barra="1" data-v="' + t[0] + '"' + (actual === t[0] ? ' aria-current="page"' : '') + '>' + IC[t[0] === 'cobro' ? 'cobros' : t[0]] + t[1] + '</button>';
     }).join('') + '</div></nav>';
@@ -1010,7 +1013,6 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       '<div class="fila" style="flex-wrap:wrap"><span class="muted">Falta cobrar</span><b class="mal" style="font-size:20px">' + plata(r.falta) + '</b></div>' +
       // Quién debe está en Cobros (un solo lugar); acá solo el atajo, al mismo mes.
       '<button class="btn sec" data-a="verDeben">' + (r.deben.length ? 'Ver quién debe ' + MESES[Number(mes.slice(5)) - 1] + ' (' + r.deben.length + ')' : 'Pagaron todos') + '</button></section>' +
-      '<button class="btn sec" data-a="ir" data-v="meses">Ver todos los meses</button>' +
       vPartesPanel(mes) +
       '<section style="display:flex;flex-direction:column;gap:10px"><h2>Por grupo</h2>';
     r.grupos.sort(function (a, b) { return porHora(a.g, b.g); }).forEach(function (x) {
@@ -1035,7 +1037,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     return h;
   }
 
-  // ---------- Todos los meses (desde el Panel) ----------
+  // ---------- Reportes (pestaña de la barra, 4/12) ----------
   // Un resumen por mes con datos, el más nuevo arriba. La plata sale de los pagos y el Historial (vienen
   // todos); los presentes, de asistMeses (un script viejo no lo manda: entonces no se muestran). Tocar
   // un mes abre el Panel de ese mes.
@@ -1049,7 +1051,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         '<span class="chico">' + (r.falta > 0 ? 'Falta cobrar <b class="mal">' + plata(r.falta) + '</b>' : 'Sin deudas') + ' · ' + r.activos + (r.activos === 1 ? ' alumno' : ' alumnos') + '</span>' +
         (am ? '<span class="muted chico">' + (pr ? x.clases + (x.clases === 1 ? ' clase' : ' clases') + ' · promedio ' + pr + ' por clase' : 'Sin clases con lista') + '</span>' : '') + '</button>';
     }).join('');
-    return '<header><button class="volver" data-a="ir" data-v="panel">‹ Panel</button><h1>Todos los meses</h1>' + sync() + '</header><main>' +
+    return '<header><h1>Reportes</h1>' + sync() + '</header><main>' +
       '<section class="card"><span class="sub">Cobrado en total</span><span class="grande">' + plata(total) + '</span><span class="muted chico">Tocá un mes para verlo en el Panel.</span></section>' +
       '<section style="display:flex;flex-direction:column;gap:10px">' + cards + '</section></main>';
   }
@@ -1263,7 +1265,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   // Se muestra solo la primera vez que hay datos; después se abre con "Ayuda" (Grupos) o "Ver el tutorial" (Panel).
   // Se guarda la versión del tutorial que ya se vio. Si sale un paso nuevo (v mayor), al abrir la app
   // se muestra solo ese paso como novedad, sin repetir todo.
-  var TUTO_LS = 'taichi_tutorial_visto', TUTO_VER = 17;
+  var TUTO_LS = 'taichi_tutorial_visto', TUTO_VER = 18;
   function tutoVersion() { try { var v = localStorage.getItem(TUTO_LS); return v == null ? 0 : (Number(v) || 0); } catch (e) { return TUTO_VER; } }
   function marcarTutoVisto() { try { localStorage.setItem(TUTO_LS, String(TUTO_VER)); } catch (e) {} }
   var LAPIZ = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
@@ -1275,7 +1277,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     { t: 'Si no hay señal', p: 'Podés pasar lista y cobrar igual. Lo que hagas queda guardado en el celular y se manda solo cuando vuelve la señal. Mientras tanto, arriba aparece un aviso en naranja. No cierres sesión ni borres los datos del navegador hasta que desaparezca.',
       demo: '<span class="estado-sync mal" style="font-size:15px">Sin señal. 2 cambios guardados en el celular: se mandan solos cuando vuelva la señal.</span>' },
     { t: 'Abajo están las 4 secciones', p: 'Tocá cualquiera para ir ahí. La que está en verde es donde estás ahora.',
-      demo: [['hoy', 'Grupos', 'tus grupos, primero los de hoy'], ['alumnos', 'Alumnos', 'la lista de todos'], ['cobros', 'Cobros', 'quién debe y cobrar'], ['panel', 'Panel', 'cómo va el mes']].map(function (x, k) {
+      demo: [['hoy', 'Grupos', 'tus grupos, primero los de hoy'], ['alumnos', 'Alumnos', 'la lista de todos'], ['cobros', 'Cobros', 'quién debe y cobrar'], ['panel', 'Panel', 'cómo va el mes'], ['meses', 'Reportes', 'todos los meses juntos']].map(function (x, k) {
         return '<div style="display:flex;align-items:center;gap:12px;min-height:40px' + (k === 0 ? ';color:var(--verde-texto)' : '') + '">' + IC[x[0]] +
           '<span style="font-size:16px"><b>' + x[1] + ':</b> <span class="muted">' + x[2] + '</span></span></div>';
       }).join('') },
@@ -1319,8 +1321,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       demo: '<div class="alumno" style="flex-direction:column;align-items:flex-start;gap:4px;padding:10px 14px"><span class="nom" style="padding:0;min-height:0"><b>Rosa</b><span class="estado mal">Debe el taller · $15.000</span></span><span style="display:flex;gap:8px"><span class="chip debe">Cobrar taller</span><span class="chip">Invitado</span></span></div>' },
     { v: 16, t: 'Si alguien paga menos y se lo aceptás', p: 'Al registrar el pago, si el monto no llega a la cuota aparece "Con esto queda pagado…". Tocalo y ese mes no figura como que debe. En su ficha el pago dice "saldó el mes".',
       demo: '<div class="opcion" style="text-align:left;padding:10px 14px" aria-pressed="true">✓ Con esto queda pagado noviembre</div>' },
-    { v: 17, t: 'Todos los meses', p: 'En el Panel, tocá "Ver todos los meses": ves cada mes con lo que cobraste, lo que falta cobrar y el promedio de presentes por clase. Tocá un mes para verlo entero en el Panel. Las flechas ‹ › del Panel saltan los meses que no tienen nada.',
-      demo: '<div class="btn sec">Ver todos los meses</div>' },
+    { v: 18, t: 'Reportes', p: 'Abajo, en Reportes, ves todos los meses juntos: lo que cobraste, lo que falta cobrar y el promedio de presentes por clase de cada uno. Tocá un mes para verlo entero en el Panel. Las flechas ‹ › del Panel saltan los meses que no tienen nada.',
+      demo: '<div style="display:flex;align-items:center;gap:12px;min-height:40px;color:var(--verde-texto)">' + IC.meses + '<span style="font-size:16px"><b>Reportes</b></span></div>' },
     { v: 6, t: 'Cambios a mitad de mes', p: 'Cuando le cambiás la cuota o el grupo a alguien, o lo das de baja, la app te pregunta desde qué mes vale. Si ya te pagó este mes con la cuota de antes, o si te debe este mes y se va, elegí el mes que viene.',
       demo: '<div class="opcion" style="text-align:left;padding:10px 14px">Desde este mes</div><div class="opcion" style="text-align:left;padding:10px 14px">Desde el mes que viene</div>' },
     { v: 10, t: 'Grupos que hoy no tienen clase', p: 'Si entrás a un grupo que hoy no tiene clase (de los de abajo en Grupos), ves su lista pero no podés marcar presentes: arriba aparece un aviso en naranja. Así no quedan presentes en un día sin clase. Si querías otro grupo, volvé con "‹ Grupos". Para ver su última clase, tocá "‹ Anterior".',
