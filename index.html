@@ -806,7 +806,9 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       (listo && !bloq && sm ? '<p class="sub" style="font-weight:700">' + sm + ' sin marcar</p>' : '') + '</div>' + sync() + '</header><main>';
     // Las asistencias de ese mes todavía no bajaron: nada de "0 presentes" ni tildes (antes se podía tildar con datos de otro mes).
     if (!listo) return h + avisoMes() + '</main>';
-    if (!bloq && al.length) h += '<button class="btn" style="min-height:44px;font-size:15px" data-a="vozAbrir">Decir los nombres</button>';
+    // En la lista de antes va al pie, para que arriba quede como siempre.
+    var btnVoz = !bloq && al.length ? '<button class="btn" style="min-height:44px;font-size:15px" data-a="vozAbrir">Decir los nombres</button>' : '';
+    if (compacta) h += btnVoz;
     h += '<ul class="lista">';
     if (!al.length) h += '<li class="vacio">' + (tal ? 'Todavía no hay nadie anotado.' : 'Este grupo no tiene alumnos.') + '</li>';
     al.forEach(function (a) {
@@ -820,6 +822,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     });
     h += '</ul>';
     if (!bloq && n && sm) h += '<button class="btn sec" data-a="resto">' + (sm === 1 ? 'El que queda faltó' : 'Los ' + sm + ' que quedan faltaron') + '</button>';
+    if (!compacta) h += btnVoz;
     if (al.length) h += '<button class="btn sec" data-a="compacta">' + (compacta ? 'Ver la lista de antes' : 'Ver la lista compacta') + '</button>';
     // Alumnos de otro grupo que vienen a recuperar: el presente queda en esta clase y esta fecha, sin cambiarlos de grupo.
     if (rec.length) {
