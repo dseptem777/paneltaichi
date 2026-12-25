@@ -414,7 +414,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     D.pagos.forEach(function (p) { if (p.mes) m[p.mes] = 1; });
     Object.keys(D.asistMeses || {}).forEach(function (k) { m[k] = 1; });
     D.asistencias.forEach(function (x) { m[mesDe(x.fecha)] = 1; });
-    return Object.keys(m).sort();
+    // Solo AAAA-MM: un mes mal escrito a mano en la planilla no entra a las pantallas.
+    return Object.keys(m).filter(function (k) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(k); }).sort();
   }
   function mesVecino(mes, n) {
     var L = mesesConDatos().filter(function (m) { return n < 0 ? m < mes : m > mes; });
@@ -820,6 +821,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       (listo && !bloq && sm ? '<p class="sub" style="font-weight:700">' + sm + ' sin marcar</p>' : '') + '</div>' + sync() + '</header><main>';
     // Las asistencias de ese mes todavía no bajaron: nada de "0 presentes" ni tildes (antes se podía tildar con datos de otro mes).
     if (!listo) return h + avisoMes() + '</main>';
+    if (beta && !bloq && al.length) h += '<button class="btn" data-a="vozAbrir">Decir los nombres</button>';
     h += '<ul class="lista">';
     if (!al.length) h += '<li class="vacio">' + (tal ? 'Todavía no hay nadie anotado.' : 'Este grupo no tiene alumnos.') + '</li>';
     al.forEach(function (a) {
@@ -952,7 +954,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       // Lo que se debe de un taller va marcado con el taller y cobra el taller.
       var g = x.taller || grupo(valoresEn(x.a, mes).grupo), e = x.taller ? estadoTaller(x.a, x.taller) : estadoPago(x.a, mes);
       var accion = x.taller ? 'cobrarTaller' : (esTaller(grupo(x.a.grupo)) || esTaller(g)) ? 'cobrar' : 'hoja';
-      h += '<li class="alumno"><button class="nom" data-a="' + accion + '" data-id="' + esc(x.a.id) + '" data-mes="' + mes + '"' + (x.taller ? ' data-g="' + esc(x.taller.id) + '"' : '') + '><b>' + esc(x.a.nombre) + '</b><span class="chico muted">' + esc(g ? (esTaller(g) ? 'Taller ' + g.sede + ' · ' + fechasTxt(g) : g.nombre) : '') + '</span><span class="estado ' + e.cls + '">' + esc(e.txt) + '</span></button></li>';
+      h += '<li class="alumno"><button class="nom" data-a="' + accion + '" data-id="' + esc(x.a.id) + '" data-mes="' + esc(mes) + '"' + (x.taller ? ' data-g="' + esc(x.taller.id) + '"' : '') + '><b>' + esc(x.a.nombre) + '</b><span class="chico muted">' + esc(g ? (esTaller(g) ? 'Taller ' + g.sede + ' · ' + fechasTxt(g) : g.nombre) : '') + '</span><span class="estado ' + e.cls + '">' + esc(e.txt) + '</span></button></li>';
     });
     return h + '</ul>';
   }
@@ -1418,6 +1420,115 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     });
   }
 
+  // ---------- Pasar lista diciendo los nombres (modo 2027) ----------
+  // La voz la reconoce el navegador; acá solo se comparan las palabras con los alumnos de la clase.
+  // Nunca guarda sola: se confirma todo junto, y si un nombre puede ser de dos, pregunta.
+  var RELLENO = /^(y|e|de|del|la|las|los|el|tambien|presente|presentes|vino|vinieron|esta|estan)$/;
+  var NEGAR = /^(no|falto|falta|faltaron|menos|ausente|ausentes)$/;
+  // Cómo suena: b/v, s/c/z, h muda, ll/y, letras dobles.
+  function fon(w) {
+    return w.replace(/ch/g, '7').replace(/h/g, '').replace(/ll/g, 'y').replace(/v/g, 'b').replace(/qu/g, 'k')
+      .replace(/c(?=[ei])/g, 's').replace(/c/g, 'k').replace(/z/g, 's').replace(/g(?=[ei])/g, 'j').replace(/y$/, 'i').replace(/(.)\1+/g, '$1');
+  }
+  function palabras(t) { return normSede(t).split(/[^a-z]+/).filter(Boolean); }
+  // Iguales, o (de 4 letras o más) con una sola letra de diferencia.
+  function parecidas(a, b) {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+    var i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+  }
+  function buscarNombres(texto, alumnos) {
+    var W = palabras(texto), res = { ids: [], dudas: [], no: [], negado: W.some(function (w) { return NEGAR.test(w); }) };
+    if (res.negado) return res;
+    W = W.filter(function (w) { return !RELLENO.test(w); });
+    var F = W.map(fon), nombres = alumnos.map(function (a) { return { id: a.id, t: palabras(a.nombre).filter(function (w) { return !RELLENO.test(w); }).map(fon) }; });
+    var suelto = [], cerrar = function () { if (suelto.length) res.no.push(suelto.join(' ')); suelto = []; };
+    for (var i = 0; i < W.length;) {
+      var largo = 0, exactas = 0, cand = [];
+      nombres.forEach(function (n) {
+        for (var s = 0; s < n.t.length; s++) {
+          var k = 0, ex = 0;
+          while (i + k < F.length && s + k < n.t.length && parecidas(F[i + k], n.t[s + k])) { if (F[i + k] === n.t[s + k]) ex++; k++; }
+          if (!k || k < largo || (k === largo && ex < exactas)) continue;
+          if (k > largo || ex > exactas) { largo = k; exactas = ex; cand = []; }
+          if (cand.indexOf(n.id) < 0) cand.push(n.id);
+        }
+      });
+      if (!largo) { suelto.push(W[i]); i++; continue; }
+      cerrar();
+      if (cand.length === 1) res.ids.push(cand[0]); else res.dudas.push({ frase: W.slice(i, i + largo).join(' '), ids: cand });
+      i += largo;
+    }
+    cerrar();
+    return res;
+  }
+  // Suma lo que se entendió a lo que ya había (sin repetir: el celular puede mandar la misma frase dos veces).
+  function oir(frase) {
+    var V = S.voz, al = alumnosDe(V.g, mesDe(V.f)), r = buscarNombres(frase, al), pr = presentesSet(V.f, V.g), aus = ausentesSet(V.f, V.g);
+    V.aviso = r.negado ? 'Decí solo los que vinieron: esa frase no la tomé.' : '';
+    function duda(d) { if (!V.dudas.some(function (x) { return x.ids.join() === d.ids.join(); })) V.dudas.push(d); }
+    r.ids.forEach(function (aid) {
+      if (pr[aid] || aid in V.sel) return;
+      if (aus[aid]) duda({ frase: alumno(aid).nombre + ' (tiene ✗)', ids: [aid] }); else V.sel[aid] = true;
+    });
+    r.dudas.forEach(duda);
+    r.no.forEach(function (x) { if (V.no.indexOf(x) < 0) V.no.push(x); });
+  }
+  var Rec = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, sinNada = 0;
+  var ERR_VOZ = { 'not-allowed': 'El micrófono no está permitido.', 'service-not-allowed': 'El micrófono no está permitido.',
+    'network': 'Sin señal: la voz necesita conexión.', 'audio-capture': 'No encuentro el micrófono.' };
+  function arrancarVoz() {
+    var r = rec = new Rec();
+    r.lang = 'es-AR'; r.continuous = true; r.interimResults = false;
+    r.onresult = function (e) {
+      if (!S.voz) return;
+      for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) oir(e.results[i][0].transcript);
+      sinNada = 0; render();
+    };
+    r.onerror = function (e) {
+      if (!S.voz || e.error === 'no-speech' || e.error === 'aborted') return;
+      S.voz.oyendo = false; S.voz.aviso = (ERR_VOZ[e.error] || 'No pude escuchar.') + ' Podés escribir o dictar los nombres abajo.'; render();
+    };
+    // En Android se corta en cada pausa: se vuelve a arrancar mientras Héctor no lo apague.
+    r.onend = function () {
+      if (r !== rec || !S.voz || !S.voz.oyendo) return;
+      if (++sinNada > 8) { S.voz.oyendo = false; S.voz.aviso = 'Dejé de escuchar. Tocá de nuevo si falta alguien.'; return render(); }
+      arrancarVoz();
+    };
+    try { r.start(); } catch (e) { S.voz.oyendo = false; S.voz.aviso = 'No pude escuchar. Podés escribir o dictar los nombres abajo.'; }
+  }
+  // cortar = true al cerrar: se descarta lo que estuviera por llegar.
+  function vozParar(cortar) {
+    if (S.voz) S.voz.oyendo = false;
+    if (rec) try { if (cortar) rec.abort(); else rec.stop(); } catch (e) {}
+    if (cortar) rec = null;
+  }
+  function vVoz() {
+    var V = S.voz, g = grupo(V.g); if (!g) { S.voz = null; return ''; }
+    var elegidos = Object.keys(V.sel).map(alumno).filter(Boolean).sort(porNombre), n = elegidos.filter(function (a) { return V.sel[a.id]; }).length;
+    var h = '<div class="tuto-fondo"><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="voz-t"><h2 id="voz-t">Decir los nombres</h2>' +
+      '<p class="muted" style="font-size:16px">' + esc(g.hora + ' · ' + g.sede + ' · ' + fechaLarga(V.f)) + '</p>' +
+      (Rec ? '<button class="btn' + (V.oyendo ? ' sec' : '') + '" data-a="' + (V.oyendo ? 'vozCallar' : 'vozEscuchar') + '">' + (V.oyendo ? 'Escuchando… tocá para parar' : 'Tocá y decí quiénes vinieron') + '</button>'
+        : '<p class="franja">Este celular no puede escuchar desde la app. Escribí los nombres abajo, o dictalos con el micrófono del teclado.</p>') +
+      (V.aviso ? '<p class="franja">' + esc(V.aviso) + '</p>' : '') +
+      elegidos.map(function (a) {
+        return '<button class="opcion" data-a="vozSacar" data-id="' + esc(a.id) + '" aria-pressed="' + V.sel[a.id] + '">' + (V.sel[a.id] ? '✓ ' : '') + esc(a.nombre) + '</button>';
+      }).join('');
+    V.dudas.forEach(function (d, k) {
+      var ops = d.ids.filter(function (i) { return !V.sel[i]; }); if (!ops.length) return;
+      h += '<div class="pregunta"><b style="font-size:18px">¿Quién es "' + esc(d.frase) + '"?</b>' +
+        ops.map(function (i) { return '<button class="opcion" data-a="vozEs" data-k="' + k + '" data-id="' + esc(i) + '">' + esc(alumno(i).nombre) + '</button>'; }).join('') +
+        '<button class="btn sec" data-a="vozNinguno" data-k="' + k + '">Ninguno</button></div>';
+    });
+    if (V.no.length) h += '<p class="franja">No encontré: ' + esc(V.no.join(', ')) + '</p>';
+    return h + '<div class="campo"><label for="v-texto">O escribí los nombres</label><textarea id="v-texto">' + esc(V.texto) + '</textarea></div>' +
+      '<button class="btn sec" data-a="vozBuscar">Buscar estos nombres</button>' +
+      '<p class="muted chico" style="font-size:14px">La voz la procesa el navegador del celular. No se guarda nada hasta que confirmes.</p>' +
+      '<button class="btn" data-a="vozConfirmar"' + (n ? '' : ' disabled') + '>Confirmar ' + n + (n === 1 ? ' presente' : ' presentes') + '</button>' +
+      '<button class="btn sec" data-a="vozCerrar">Cancelar</button></div></div>';
+  }
+
   // ---------- Detalle de la parte de un lugar (desde Panel) ----------
   // Pensado para sacarle una captura (como el pedacito de Excel de antes) o mandarlo por WhatsApp.
   // Es una pantalla normal (no un cuadro): si la lista es larga, la captura larga del celular la toma entera.
@@ -1535,6 +1646,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       demo: '<div class="btn sec" style="font-size:16px">Probar el modo 2027 (beta)</div>' },
     { v: 20, m: 'beta', t: 'Plata', p: 'Acá está todo lo de la plata del mes: lo cobrado, lo que falta y quién debe. Tocá a alguien para cobrarle. Con los botones de arriba ves las transferencias, lo del lugar, cada grupo y todos los meses. Para volver a lo de antes, "Volver al de siempre".',
       demo: '<div class="dos"><div class="btn sec" style="font-size:15px">Transferencias</div><div class="btn sec" style="font-size:15px">Por grupo</div></div>' },
+    { v: 20, m: 'beta', t: 'Decir los nombres', p: 'Adentro de un grupo, tocá "Decir los nombres", tocá el botón verde y decí quiénes vinieron. Te muestra a quién entendió; si hay dos con el mismo nombre, te pregunta. No se anota nada hasta que tocás "Confirmar". Si no escucha bien, escribí los nombres.',
+      demo: '<div class="opcion" style="padding:12px" aria-pressed="true">✓ Marta</div><div class="btn" style="font-size:16px">Confirmar 1 presente</div>' },
     { t: 'Listo', p: 'Si te perdés, tocá "Ayuda" arriba en Grupos y vuelve este tutorial. Y si algo no anda, avisale a Ariel.',
       demo: '' }
   ];
@@ -1557,7 +1670,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   function render() {
     var foco = document.activeElement && document.activeElement.id;
     var pos = foco && document.activeElement.selectionStart;
-    var h;
+    var h, cuadro = document.querySelector('.tuto'), bajado = cuadro && S.tuto == null ? cuadro.scrollTop : 0;
     S.vista = desvio(S.vista);
     if (S.vista === 'conectar' || !cfg) h = vConectar();
     else if (!D) h = '<header><h1>Tai Chi</h1>' + (S.error ? '' : '<p class="sub">Cargando…</p>') + sync() + '</header>';
@@ -1574,12 +1687,14 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       if (S.presDia && S.tuto == null) { h += vPresentes(); foco = 'pres-volver'; pos = null; }
       // Sin foco forzado: con letra grande bajaría hasta "Volver" y no se vería el nombre.
       if (S.hoja && S.tuto == null) h += vHojaPago();
+      if (S.voz && S.tuto == null) h += vVoz();
       if (S.tuto != null) { h += vTutorial(); foco = 'tuto-sig'; pos = null; }
     }
     // Para la compu: qué pantalla es (y si es de las anchas, con listas en columnas).
     var cl = (S.vista === 'conectar' || !cfg) ? 'conectar' : !D ? 'cargando' : (S.vista === 'cobro' && S.pago) ? 'pago' : S.vista;
     app.className = 'v-' + cl + ({ hoy: 1, grupos: 1, lista: 1, alumnos: 1, cobro: 1, panel: 1, asist: 1, plata: 1, porGrupo: 1 }[cl] ? ' ancho' : '');
     app.innerHTML = h;
+    if (bajado) { cuadro = document.querySelector('.tuto'); if (cuadro) cuadro.scrollTop = bajado; }
     if (foco) {
       var el = document.getElementById(foco);
       if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (e) {} }
@@ -1605,7 +1720,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     if (v === 'alumnos' || v === 'cobro' || v === 'plata') S.buscar = '';
     if (v === 'plata') S.pago = null;
     if (S.recupAbierto) { S.recupAbierto = false; S.buscar = ''; }
-    S.presDia = null; S.hoja = null; S.mas = false;
+    S.presDia = null; S.hoja = null; S.mas = false; vozParar(true); S.voz = null;
     S.vista = v;
     window.scrollTo(0, 0);
     render();
@@ -1684,6 +1799,26 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
 
   // ---------- Acciones ----------
   var A = {
+    vozAbrir: function () { S.voz = { g: S.grupo, f: S.fecha, oyendo: false, texto: '', sel: {}, dudas: [], no: [], aviso: '' }; render(); },
+    vozEscuchar: function () { S.voz.oyendo = true; S.voz.aviso = ''; sinNada = 0; arrancarVoz(); render(); },
+    vozCallar: function () { vozParar(false); render(); },
+    vozCerrar: function () { vozParar(true); S.voz = null; render(); },
+    vozSacar: function (d) { S.voz.sel[d.id] = !S.voz.sel[d.id]; render(); },
+    vozEs: function (d) { S.voz.sel[d.id] = true; S.voz.dudas.splice(Number(d.k), 1); render(); },
+    vozNinguno: function (d) { S.voz.dudas.splice(Number(d.k), 1); render(); },
+    vozBuscar: function () { if (S.voz.texto.trim()) { oir(S.voz.texto); if (!S.voz.aviso) S.voz.texto = ''; } render(); },
+    vozConfirmar: function () {
+      var V = S.voz, f = V.f, g = V.g, aus = ausentesSet(f, g), gr = grupo(g);
+      var ids = Object.keys(V.sel).filter(function (i) { return V.sel[i]; });
+      if (!ids.length || !gr || !sePuedeTildar(gr, f, true)) return;
+      vozParar(true); S.voz = null;
+      var poner = function (aid, on) { var d = { fecha: f, grupo: g, alumno: aid, on: on }; aplicarPresente(d, on); encolar('presente', d); };
+      ids.forEach(function (aid) { poner(aid, true); });
+      guardarCache(); render();
+      toast(ids.length === 1 ? '1 presente anotado' : ids.length + ' presentes anotados', false, function () {
+        var ahora = presentesSet(f, g); ids.forEach(function (aid) { if (ahora[aid]) poner(aid, aus[aid] ? 'ausente' : false); }); guardarCache(); render();
+      });
+    },
     beta: function (d) {
       beta = d.on === '1';
       try { localStorage.setItem(BETA_LS, beta ? '1' : '0'); } catch (e) {}
@@ -2063,6 +2198,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       var w = document.getElementById('h-wa'); if (w) w.href = w.href.split('?')[0] + '?text=' + encodeURIComponent(S.hoja.texto);
       return;
     }
+    if (t === 'v-texto' && S.voz) { S.voz.texto = e.target.value; return; }
     var c = e.target.dataset && e.target.dataset.campo; if (!c) return;
     var v = e.target.value;
     if (c === 'buscar') { S.buscar = v; render(); return; }
@@ -2094,7 +2230,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   });
 
   // Recargar al volver a la app y cada 5 minutos si queda abierta (antes manda lo pendiente).
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible') return; chequearDia(); render(); if (cfg && !S.cargando) cargar(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible') { vozParar(true); if (S.voz) render(); return; } chequearDia(); render(); if (cfg && !S.cargando) cargar(); });
   setInterval(function () { chequearDia(); if (document.visibilityState === 'visible' && cfg && !S.cargando && !S.pago && !S.edit && !S.hoja) cargar(); }, 5 * 60 * 1000);
   // Lo guardado en el celular se reintenta al volver la señal y cada 30 segundos.
   window.addEventListener('online', function () { if (cfg) vaciarCola(); });
