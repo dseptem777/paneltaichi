@@ -134,6 +134,19 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
 .pregunta .opcion { text-align: left; padding: 10px 14px; line-height: 1.3; }
 .pregunta .opcion small { display: block; font-size: 14px; font-weight: 500; color: var(--muted); }
 .estado-sync.mal { color: var(--debe); font-weight: 600; }
+/* Lista compacta (25/12): que entren muchos más nombres por pantalla. */
+#app.beta.v-lista header { padding: 8px 12px 4px; }
+#app.beta.v-lista main { padding: 4px 12px 20px; gap: 10px; }
+#app.beta.v-lista h1 { font-size: 24px; }
+#app.beta.v-lista .lista { gap: 6px; }
+#app.beta .alumno.conTilde { padding: 4px 6px 4px 12px; min-height: 0; column-gap: 6px; }
+#app.beta .alumno.conTilde .nom { padding: 2px 0; }
+#app.beta .marcas { gap: 4px; }
+#app.beta .marcas .tilde { width: 46px; height: 46px; }
+.fecha-nav { display: flex; align-items: center; gap: 8px; }
+.fecha-nav b { flex: 1; text-align: center; font-size: 16px; }
+.fecha-nav button { width: 46px; min-height: 44px; padding: 0; flex-shrink: 0; font-size: 20px; }
+#toast button { display: block; margin: 8px auto 0; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #fff; color: var(--verde-oscuro); font-weight: 700; cursor: pointer; }
 /* Compu (pantalla ancha, pedido de Ariel 10/11): la barra de abajo pasa a menú a la izquierda y las listas usan
    varias columnas. Los formularios y los detalles siguen angostos. En el celu no cambia nada. */
 @media (min-width: 900px) {
@@ -194,13 +207,15 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     function deRed(m) { var e = new Error(m); e.red = true; return e; }
     // raro = sí hubo señal pero no contestó la planilla (falla de Google, permisos, URL vieja). También se reintenta.
     function raro(m) { var e = new Error(m); e.raro = true; return e; }
-    return fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo) })
+    // Corte a los 40 s (la planilla puede esperar hasta 20 s un bloqueo): sin esto, un pedido colgado traba la cola.
+    var ctl = new AbortController(), corte = setTimeout(function () { ctl.abort(); }, 40000);
+    return fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo), signal: ctl.signal })
       .catch(function () { throw deRed('Sin conexión'); })
-      .then(function (r) { return r.json().catch(function () { throw raro('La planilla no respondió bien. ¿La dirección es la /exec?'); }); })
+      .then(function (r) { return r.json().catch(function () { throw ctl.signal.aborted ? deRed('Sin conexión') : raro('La planilla no respondió bien. ¿La dirección es la /exec?'); }); })
       .then(function (j) {
         if (!j.ok) { var e = new Error(j.error || 'Error desconocido'); e.tipo = j.tipo || tipoViejo(j.error); throw e; }
         return j.data;
-      });
+      }).finally(function () { clearTimeout(corte); });
   }
   // Por si el Apps Script todavía es el de antes (no manda tipo).
   function tipoViejo(m) {
@@ -348,7 +363,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         return paso();
       });
     }
-    enviando = paso().then(function () { enviando = null; render(); });
+    var listo = function () { enviando = null; render(); };
+    enviando = paso().then(listo, listo);
     return enviando;
   }
 
@@ -385,7 +401,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     D.pagos.forEach(function (p) { if (p.mes) m[p.mes] = 1; });
     Object.keys(D.asistMeses || {}).forEach(function (k) { m[k] = 1; });
     D.asistencias.forEach(function (x) { m[mesDe(x.fecha)] = 1; });
-    return Object.keys(m).sort();
+    // Solo AAAA-MM: un mes mal escrito a mano en la planilla no entra a las pantallas.
+    return Object.keys(m).filter(function (k) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(k); }).sort();
   }
   function mesVecino(mes, n) {
     var L = mesesConDatos().filter(function (m) { return n < 0 ? m < mes : m > mes; });
@@ -629,14 +646,16 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   function estado() {
     if (S.cargando && !D) return '<p class="sub">Cargando…</p>';
     var n = cola.length, cuantos = n + (n === 1 ? ' cambio guardado' : ' cambios guardados') + ' en el celular';
+    // En Grupos y en la lista no se muestran "Enviando…" ni "Actualizado" (corrían la lista al tildar); lo naranja sí.
+    var callado = beta && (S.vista === 'hoy' || S.vista === 'grupos' || S.vista === 'lista');
     if (S.claveMal) return '<button class="estado-sync mal" data-a="ir" data-v="conectar">La clave no anda' + (n ? ': hay ' + cuantos + ', esperando' : '') + '. Tocá acá para volver a conectar.</button>';
     if (n && S.errorCola && !S.sinSenal) return '<button class="estado-sync mal" data-a="recargar">' + cuantos + '. La planilla no contestó: se vuelve a probar sola.</button>';
     // "Enviando…" en gris: es lo normal después de cada tilde, no un problema.
-    if (n) return '<button class="estado-sync' + (S.sinSenal ? ' mal' : '') + '" data-a="recargar">' + (S.sinSenal ? 'Sin señal. ' : 'Enviando… ') + cuantos +
+    if (n && !(callado && !S.sinSenal)) return '<button class="estado-sync' + (S.sinSenal ? ' mal' : '') + '" data-a="recargar">' + (S.sinSenal ? 'Sin señal. ' : 'Enviando… ') + cuantos +
       (S.sinSenal ? ': se mandan solos cuando vuelva la señal.' : '.') + '</button>';
     if (S.error && S.sinSenal && S.ultima) return '<button class="estado-sync mal" data-a="recargar">Sin señal. Datos ' + (iso(S.ultima) !== hoy() ? 'del ' + fechaCorta(iso(S.ultima)) + ' a las ' : 'de las ') + p2(S.ultima.getHours()) + ':' + p2(S.ultima.getMinutes()) + '. Tocá para reintentar.</button>';
     if (S.error) return '<button class="estado-sync mal" data-a="recargar">No se pudo actualizar (' + esc(S.error) + '). Tocá para reintentar.</button>';
-    if (S.ultima) return '<button class="estado-sync" data-a="recargar">Actualizado ' + p2(S.ultima.getHours()) + ':' + p2(S.ultima.getMinutes()) + '</button>';
+    if (S.ultima && !callado) return '<button class="estado-sync" data-a="recargar">Actualizado ' + p2(S.ultima.getHours()) + ':' + p2(S.ultima.getMinutes()) + '</button>';
     return '';
   }
 
@@ -657,12 +676,17 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   // Pantalla de inicio: los grupos, sin plata (pedido de Héctor). Arriba las clases del día elegido.
   function tarjetaGrupo(g, f, deHoy) {
     var listo = hayMes(mesDe(f)), al = alumnosDe(g.id, mesDe(f)), pr = presentesSet(f, g.id), n = listo ? Object.keys(pr).length : 0;
+    var aus = ausentesSet(f, g.id), faltan = al.filter(function (a) { return !pr[a.id] && !aus[a.id]; }).length;
+    // "Lista hecha" solo con todos marcados (antes alcanzaba con un presente).
+    var chip = al.length && !faltan ? '<span class="chip">Lista hecha</span>' :
+      !al.length && n ? '<span class="chip">Lista hecha</span>' :
+      f <= hoy() && (n || faltan < al.length) ? '<span class="chip fuerte">Faltan marcar ' + faltan + '</span>' : '<span class="chip fuerte">Pasar lista</span>';
     return '<div class="clase" style="cursor:default;padding:0;overflow:hidden;align-items:stretch;gap:0">' +
       '<button data-a="lista" data-g="' + esc(g.id) + '" aria-label="Ver grupo ' + esc(g.nombre) + '" style="display:flex;align-items:center;flex-grow:1;min-width:0;background:none;border:0;padding:12px 8px 12px 16px;text-align:left;cursor:pointer">' +
       '<span class="txt"><b style="font-size:20px;font-weight:700">' + esc(g.hora) + ' · ' + esc(g.sede) + '</b>' +
       '<span class="muted chico">' + esc(esTaller(g) ? 'Taller · ' + fechasTxt(g) : diasLargos(g.dias)) + '</span>' +
       '<span class="muted chico">' + al.length + (esTaller(g) ? (al.length === 1 ? ' anotado' : ' anotados') : (al.length === 1 ? ' alumno' : ' alumnos')) + (n ? ' · ' + n + (n === 1 ? ' presente' : ' presentes') : '') + '</span>' +
-      (!listo ? '<span class="chip">Cargando…</span>' : deHoy ? (n ? '<span class="chip">Lista hecha</span>' : '<span class="chip fuerte">Pasar lista</span>') : '<span class="chip">Ver grupo</span>') + '</span></button>' +
+      (!listo ? '<span class="chip">Cargando…</span>' : deHoy ? (beta ? chip : n ? '<span class="chip">Lista hecha</span>' : '<span class="chip fuerte">Pasar lista</span>') : '<span class="chip">Ver grupo</span>') + '</span></button>' +
       '<button data-a="grupoEditar" data-g="' + esc(g.id) + '" aria-label="Editar ' + esc(g.nombre) + '" title="Editar" style="flex-shrink:0;width:48px;border:0;border-left:1px solid var(--line);background:#F2F8F4;color:var(--verde-texto);cursor:pointer;display:flex;align-items:center;justify-content:center">' +
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button></div>';
   }
@@ -673,7 +697,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     var h = '<header><div class="fila"><p class="sub">' + esc(fechaLarga(f)) + '</p>' +
       '<div class="dianav"><button class="ayuda" data-a="tutoAbrir">Ayuda</button><button data-a="dia" data-n="-1" aria-label="Día anterior">‹</button><button data-a="dia" data-n="1" aria-label="Día siguiente">›</button></div></div>' +
       '<div style="display:flex;align-items:center;gap:12px">' + logo() + '<h1>Grupos</h1></div>' + sync() + '</header><main>';
-    h += '<button class="btn" data-a="grupoNuevo">+ Nueva clase</button>';
+    if (!beta) h += '<button class="btn" data-a="grupoNuevo">+ Nueva clase</button>';
     if (!esHoy) h += '<button class="btn sec" data-a="hoyBtn">Volver a hoy</button>';
     if (clases.length) {
       h += '<section style="display:flex;flex-direction:column;gap:12px"><h2>' + (esHoy ? 'Clases de hoy' : 'Clases del ' + esc(fechaCorta(f))) + '</h2>' +
@@ -689,6 +713,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         pasados.map(function (g) { return tarjetaGrupo(g, f, false); }).join('') + '</section>';
     }
     if (!abiertos().length) h += '<p class="vacio">Todavía no hay grupos.</p>';
+    if (beta) h += '<button class="btn" data-a="grupoNuevo">+ Nueva clase</button>';
     var cerrados = D.grupos.filter(function (g) { return g.activo === false; }).sort(porHora);
     if (cerrados.length) {
       h += '<section style="display:flex;flex-direction:column;gap:12px"><h2>Grupos cerrados</h2><p class="sub chico" style="margin:0">Tocá uno para volver a abrirlo.</p>' +
@@ -761,21 +786,34 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     // presentes en un día que no hubo clase.
     var sinClase = !futuro && !tieneClase(g, f), bloq = futuro || sinClase;
     var nomDia = NOMBRE_DIA[deIso(f).getDay()].toLowerCase(), tal = esTaller(g);
-    var h = '<header><button class="volver" data-a="ir" data-v="hoy">‹ Grupos</button>' +
+    var botones = '<div class="dos"><button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="verAsist" data-g="' + esc(g.id) + '" data-mes="' + mes + '">Ver asistencias</button>' +
+      '<button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="grupoEditar" data-g="' + esc(g.id) + '">' + (tal ? 'Editar taller' : 'Editar grupo') + '</button></div>';
+    var h = '<header>' + (beta ? '<div class="fila" style="flex-wrap:nowrap"><button class="volver" data-a="ir" data-v="hoy">‹ Grupos</button><button class="volver" data-a="mas" aria-expanded="' + !!S.mas + '">Más</button></div>' +
+      // "Ver asistencias" y "Editar grupo" siguen arriba (pedido de Héctor, 4/11), adentro de "Más".
+      (S.mas ? botones : '') : '<button class="volver" data-a="ir" data-v="hoy">‹ Grupos</button>') +
       '<h1>' + esc(g.hora) + ' · ' + esc(g.sede) + '</h1>' +
+      (beta ?
+      '<div class="fecha-nav"><button class="btn sec" data-a="claseOtra" data-n="-1" aria-label="Clase anterior">‹</button>' +
+      '<b>' + (f === hoy() ? 'Hoy, ' : '') + esc(fechaLarga(f)) + '</b>' +
+      '<button class="btn sec" data-a="claseOtra" data-n="1" aria-label="Próxima clase"' + (sinProx ? ' disabled' : '') + '>›</button></div>' :
       '<div class="fila" style="gap:8px"><button class="btn sec" style="min-height:44px;flex:1;font-size:15px;padding:0 8px" data-a="claseOtra" data-n="-1">‹ Anterior</button>' +
       '<button class="btn sec" style="min-height:44px;flex:1;font-size:15px;padding:0 8px" data-a="claseOtra" data-n="1"' + (sinProx ? ' disabled' : '') + '>Próxima ›</button></div>' +
-      '<p class="sub" style="margin:0;font-weight:700;color:var(--ink)">' + (f === hoy() ? 'Hoy, ' : '') + esc(fechaLarga(f)) + '</p>' +
+      '<p class="sub" style="margin:0;font-weight:700;color:var(--ink)">' + (f === hoy() ? 'Hoy, ' : '') + esc(fechaLarga(f)) + '</p>') +
       (futuro ? '<p class="franja">Esta clase todavía no llegó: la lista se pasa ese día. Si alguien avisó que falta, tocá su ✗.</p>' :
-        sinClase && tal ? '<p class="franja">El taller no es ' + (f === hoy() ? 'hoy' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ': es ' + esc(fechasTxt(g)) + '. Usá "‹ Anterior" o "Próxima ›" para ir a su fecha.</p>' :
-        sinClase ? '<p class="franja">Este grupo no tiene clase ' + (f === hoy() ? 'hoy (' + esc(nomDia) + ')' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ', así que no se puede pasar lista. ¿Tocaste el grupo que querías? Para ver su última clase, tocá "‹ Anterior".</p>' :
+        sinClase && tal ? '<p class="franja">El taller no es ' + (f === hoy() ? 'hoy' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ': es ' + esc(fechasTxt(g)) + '. ' + (beta ? 'Usá las flechas ‹ ›' : 'Usá "‹ Anterior" o "Próxima ›"') + ' para ir a su fecha.</p>' :
+        sinClase ? '<p class="franja">Este grupo no tiene clase ' + (f === hoy() ? 'hoy (' + esc(nomDia) + ')' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ', así que no se puede pasar lista. ¿Tocaste el grupo que querías? Para ver su última clase, tocá ' + (beta ? 'la flecha ‹' : '"‹ Anterior"') + '.</p>' :
         (f !== hoy() ? '<p class="franja">Estás viendo una clase pasada, no la de hoy.</p>' : '')) +
-      '<div class="fila"><p class="sub">' + (tal ? 'Taller · ' : '') + al.length + (tal ? (al.length === 1 ? ' anotado' : ' anotados') : (al.length === 1 ? ' alumno' : ' alumnos')) + '</p>' + (listo ? '<p class="sub ok" style="font-weight:700">' + n + (n === 1 ? ' presente' : ' presentes') + (nr ? ' (' + nr + (tal ? ' de otros grupos' : ' recupera' + (nr === 1 ? '' : 'n')) + ')' : '') + '</p>' : '') +
+      (beta ? '<div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:4px 12px">' : '<div class="fila">') +
+      // Pedido de Héctor (5/11): ver de un vistazo solo los nombres de los que vinieron.
+      (beta && listo && !futuro ? '<button class="btn sec" style="min-height:44px;font-size:15px;padding:0 12px" data-a="verPresentes" data-g="' + esc(g.id) + '" data-f="' + f + '">' + (f === hoy() ? 'Presentes hoy' : 'Presentes del ' + esc(fechaCorta(f))) + ' (' + n + ')</button>' : '') +
+      '<p class="sub">' + (tal ? 'Taller · ' : '') + al.length + (tal ? (al.length === 1 ? ' anotado' : ' anotados') : (al.length === 1 ? ' alumno' : ' alumnos')) + '</p>' + (listo ? '<p class="sub ok" style="font-weight:700">' + n + (n === 1 ? ' presente' : ' presentes') + (nr ? ' (' + nr + (tal ? ' de otros grupos' : ' recupera' + (nr === 1 ? '' : 'n')) + ')' : '') + '</p>' : '') +
       (listo && na ? '<p class="sub mal" style="font-weight:700">' + na + (na === 1 ? ' ausente' : ' ausentes') + '</p>' : '') +
       (listo && !bloq && sm ? '<p class="sub" style="font-weight:700">' + sm + ' sin marcar</p>' : '') + '</div>' + sync() + '</header><main>';
     // Las asistencias de ese mes todavía no bajaron: nada de "0 presentes" ni tildes (antes se podía tildar con datos de otro mes).
     if (!listo) return h + avisoMes() + '</main>';
-    h +=
+    if (beta) h += (!bloq && al.length ? '<button class="btn" style="min-height:44px;font-size:15px" data-a="vozAbrir">Decir los nombres</button>' : '') + '<ul class="lista">';
+    else
+      h +=
       // Pedido de Héctor (5/11): ver de un vistazo solo los nombres de los que vinieron.
       (futuro ? '' : '<button class="btn sec" style="min-height:48px;font-size:16px;padding:0 8px" data-a="verPresentes" data-g="' + esc(g.id) + '" data-f="' + f + '">' + (f === hoy() ? 'Presentes hoy' : 'Presentes del ' + esc(fechaCorta(f))) + ' (' + n + ')</button>') +
       // Arriba de la lista (pedido de Héctor): con grupos largos no hay que bajar hasta el final.
@@ -784,13 +822,15 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     if (!al.length) h += '<li class="vacio">' + (tal ? 'Todavía no hay nadie anotado.' : 'Este grupo no tiene alumnos.') + '</li>';
     al.forEach(function (a) {
       var on = !!pr[a.id], au = !on && !!aus[a.id], e = tal ? estadoTaller(a, g) : estadoPago(a, mes);
-      h += '<li class="alumno conTilde"><button class="nom" data-a="ficha" data-id="' + esc(a.id) + '"><b>' + esc(a.nombre) + '</b><span class="estado ' + e.cls + '">' + esc(e.txt) + '</span></button>' +
+      // En un grupo, tocar el nombre abre el cobro del mes de la clase que se mira; en un taller, la ficha.
+      var txt = beta && !tal && e.debe ? (pagado(a.id, mes) > 0 ? e.txt : 'Debe ' + plata(valoresEn(a, mes).cuota)) + '\u00a0›' : e.txt;
+      h += '<li class="alumno conTilde"><button class="nom" data-a="' + (tal || !beta ? 'ficha' : 'hoja') + '" data-id="' + esc(a.id) + '" data-mes="' + mes + '"><b>' + esc(a.nombre) + '</b><span class="estado ' + e.cls + '">' + esc(txt) + '</span></button>' +
         (tal && e.debe ? botonCobrarTaller(a, g) : '') +
-        // Cobra el mes de la clase que se está mirando (si es una clase de octubre, cobra octubre).
-        (!tal && e.debe ? '<button class="chip debe cobrar" style="border:0;cursor:pointer;min-height:44px;padding:0 16px" data-a="cobrar" data-id="' + esc(a.id) + '" data-mes="' + mes + '">Cobrar ' + MESES[Number(mes.slice(5)) - 1] + '</button>' : '') +
+        (!beta && !tal && e.debe ? '<button class="chip debe cobrar" style="border:0;cursor:pointer;min-height:44px;padding:0 16px" data-a="cobrar" data-id="' + esc(a.id) + '" data-mes="' + mes + '">Cobrar ' + MESES[Number(mes.slice(5)) - 1] + '</button>' : '') +
         '<div class="marcas">' + marca('p', a, on, futuro || (sinClase && !on)) + marca('a', a, au, !tieneClase(g, f) && !au) + '</div></li>';
     });
     h += '</ul>';
+    if (beta && !bloq && n && sm) h += '<button class="btn sec" data-a="resto">' + (sm === 1 ? 'El que queda faltó' : 'Los ' + sm + ' que quedan faltaron') + '</button>';
     // Alumnos de otro grupo que vienen a recuperar: el presente queda en esta clase y esta fecha, sin cambiarlos de grupo.
     if (rec.length) {
       h += '<h2>' + (tal ? 'De otros grupos' : 'Recuperan') + '</h2><ul class="lista">';
@@ -904,7 +944,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     lista.forEach(function (x) {
       // Lo que se debe de un taller va marcado con el taller y cobra el taller.
       var g = x.taller || grupo(valoresEn(x.a, mes).grupo), e = x.taller ? estadoTaller(x.a, x.taller) : estadoPago(x.a, mes);
-      h += '<li class="alumno"><button class="nom" data-a="' + (x.taller ? 'cobrarTaller' : 'cobrar') + '" data-id="' + esc(x.a.id) + '" data-mes="' + mes + '"' + (x.taller ? ' data-g="' + esc(x.taller.id) + '"' : '') + '><b>' + esc(x.a.nombre) + '</b><span class="chico muted">' + esc(g ? (esTaller(g) ? 'Taller ' + g.sede + ' · ' + fechasTxt(g) : g.nombre) : '') + '</span><span class="estado ' + e.cls + '">' + esc(e.txt) + '</span></button></li>';
+      var accion = x.taller ? 'cobrarTaller' : (!beta || esTaller(grupo(x.a.grupo)) || esTaller(g)) ? 'cobrar' : 'hoja';
+      h += '<li class="alumno"><button class="nom" data-a="' + accion + '" data-id="' + esc(x.a.id) + '" data-mes="' + esc(mes) + '"' + (x.taller ? ' data-g="' + esc(x.taller.id) + '"' : '') + '><b>' + esc(x.a.nombre) + '</b><span class="chico muted">' + esc(g ? (esTaller(g) ? 'Taller ' + g.sede + ' · ' + fechasTxt(g) : g.nombre) : '') + '</span><span class="estado ' + e.cls + '">' + esc(e.txt) + '</span></button></li>';
     });
     return h + '</ul></main>';
   }
@@ -1083,6 +1124,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       (D.planilla ? '<a class="btn sec" href="' + esc(D.planilla) + '" target="_blank" rel="noopener">Abrir la planilla</a>' : '') +
       '<button class="btn sec" data-a="tutoAbrir">Ver el tutorial</button>' +
       '<button class="btn sec" data-a="ir" data-v="conectar">Cambiar conexión</button>' +
+      '<button class="btn sec" data-a="beta">' + (beta ? 'Volver a la versión de siempre' : 'Probar la versión nueva (beta)') + '</button>' +
       '<p class="muted chico" style="text-align:center;margin:12px 0 0">Hecho por <a href="https://am-digital.com.ar" target="_blank" rel="noopener" style="font-weight:700">AM Digital</a>, de complejo a simple</p>' +
       // Para saber qué versión tiene abierta Héctor cuando avisa de un problema.
       '<p class="muted chico" style="text-align:center;margin:0">Versión ' + VERSION + '</p></main>';
@@ -1280,6 +1322,179 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       '<button class="btn" id="pres-volver" data-a="presCerrar">Volver</button></div></div>';
   }
 
+  // ---------- Hoja de cobro (25/12): tocar el nombre y elegir cómo pagó ----------
+  function vHojaPago() {
+    var H = S.hoja, a = alumno(H.aid); if (!a) { S.hoja = null; return ''; }
+    var mes = H.mes, nm = MESES[Number(mes.slice(5)) - 1], e = estadoPago(a, mes), v = valoresEn(a, mes), g = grupo(v.grupo);
+    var falta = e.debe ? v.cuota - pagado(a.id, mes) : 0, tel = a.telefono.replace(/\D/g, '');
+    var antes = mesesConDatos().filter(function (m) { return m !== mes && m <= mesDe(hoy()) && valoresEn(a, m).activo && !esTaller(grupo(valoresEn(a, m).grupo)) && estadoPago(a, m).debe; });
+    var h = '<div class="tuto-fondo"><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="hoja-t">' +
+      '<h2 id="hoja-t">' + esc(a.nombre) + '</h2><p class="muted" style="font-size:16px">' + esc((g ? g.nombre + ' · ' : '') + nombreMes(mes)) + '</p>' +
+      '<p class="estado ' + e.cls + '" style="font-size:20px">' + esc(e.txt) + '</p>';
+    if (falta > 0) h += '<p class="muted chico">Tocá cómo te pagó ' + plata(falta) + ':</p><div class="medios">' +
+      '<button class="btn" style="flex:1 1 8em" data-a="cobrarYa" data-m="efectivo">Efectivo</button>' +
+      '<button class="btn" style="flex:1 1 8em" data-a="cobrarYa" data-m="transferencia">Transferencia</button></div>';
+    h += '<button class="btn sec" data-a="hojaForm">Otro monto o mes</button>' +
+      antes.map(function (m) { return '<button class="btn sec" data-a="hojaMes" data-m="' + m + '">También debe ' + esc(MESES[Number(m.slice(5)) - 1]) + '</button>'; }).join('');
+    if (falta > 0) {
+      if (H.texto == null) H.texto = 'Hola ' + a.nombre.split(' ')[0] + ', te recuerdo la cuota de ' + nm + ' de Tai Chi: ' + plata(falta) + '. ¡Gracias!';
+      h += H.wa ? '<div class="campo"><label for="h-msg">Mensaje</label><textarea id="h-msg">' + esc(H.texto) + '</textarea></div>' +
+        '<a class="btn sec" id="h-wa" href="https://wa.me/' + esc(tel) + '?text=' + encodeURIComponent(H.texto) + '" target="_blank" rel="noopener">Abrir WhatsApp</a>'
+        : '<button class="btn sec" data-a="hojaWa">Recordarle por WhatsApp</button>';
+    }
+    return h + '<div class="dos"><button class="btn sec" data-a="hojaFicha">Ver ficha</button><button class="btn sec" data-a="hojaCerrar">Volver</button></div></div></div>';
+  }
+  // Los botones de cobro no responden los primeros 600 ms: un doble toque no anota.
+  function abrirHoja(aid, mes) {
+    var H = S.hoja = { aid: aid, mes: mes, lista: false, wa: false, texto: null };
+    setTimeout(function () { H.lista = true; }, 600);
+    render();
+  }
+  // Cobro nuevo: queda anotado en el celular y se manda (ahora o cuando haya señal). El id evita duplicados.
+  function mandarPago(envio) {
+    var nom = alumno(envio.alumno) ? alumno(envio.alumno).nombre : '', deshacer = beta ? function () { quitarPago(envio.id); } : null;
+    if (!D.pagos.some(function (x) { return x.id === envio.id; })) D.pagos.push(Object.assign({}, envio));
+    render();
+    if (beta) toast('Anotado: ' + plata(envio.monto) + ' de ' + nom + ' (' + envio.medio + ')', false, deshacer);
+    encolar('pagar', { p: envio }).then(function () {
+      var pendiente = cola.some(function (x) { return x.accion === 'pagar' && x.datos.p.id === envio.id; });
+      if (!D.pagos.some(function (x) { return x.id === envio.id; })) return; // deshecho, o la planilla lo rechazó (queda el aviso arriba)
+      if (S.claveMal) return toast('El pago quedó guardado en el celular: falta volver a conectar', true, deshacer);
+      toast(pendiente ? 'Sin señal: el pago de ' + nom + ' quedó guardado en el celular' : 'Pago guardado: ' + plata(envio.monto) + ' de ' + nom, false, deshacer);
+    });
+  }
+  function quitarPago(pid) {
+    var p = D.pagos.find(function (x) { return x.id === pid; });
+    D.pagos = D.pagos.filter(function (x) { return x.id !== pid; });
+    function delPago(x) { return (x.datos.p && x.datos.p.id === pid) || false; }
+    var i = cola.findIndex(function (x) { return x.accion === 'pagar' && x.datos.p.id === pid; });
+    var saliendo = function (x) { return x.intentado || (x === cola[0] && enviando); };
+    // Si nunca se intentó mandar, alcanza con sacarlo de la cola (con sus correcciones).
+    if (i >= 0 && !saliendo(cola[i])) {
+      cola = cola.filter(function (x) { return !delPago(x); }); guardarCola(); guardarCache(); render(); toast('Pago borrado'); return;
+    }
+    // Si algo de ese pago está saliendo ahora, el borrado va detrás en la cola.
+    if (cola.some(delPago)) {
+      cola = cola.filter(function (x) { return !delPago(x) || saliendo(x); });
+      cola.push({ accion: 'borrarPago', datos: { id: pid } }); guardarCola(); guardarCache(); render();
+      vaciarCola().then(function () { toast(cola.some(function (x) { return x.accion === 'borrarPago' && x.datos.id === pid; }) ? 'Sin señal: el borrado quedó guardado en el celular' : 'Pago borrado'); });
+      return;
+    }
+    render();
+    llamar('borrarPago', { id: pid }).then(function () { cambios++; guardarCache(); toast('Pago borrado'); }).catch(function (e) {
+      if (p) D.pagos.push(p); render(); toast('No se borró: ' + (sinSenalReal(e) ? 'sin señal, borrarlo necesita conexión' : e.message), true);
+    });
+  }
+
+  // ---------- Pasar lista diciendo los nombres (modo 2027) ----------
+  // La voz la reconoce el navegador; acá solo se comparan las palabras con los alumnos de la clase.
+  // Nunca guarda sola: se confirma todo junto, y si un nombre puede ser de dos, pregunta.
+  var RELLENO = /^(y|e|de|del|la|las|los|el|tambien|presente|presentes|vino|vinieron|esta|estan)$/;
+  var NEGAR = /^(no|falto|falta|faltaron|menos|ausente|ausentes)$/;
+  // Cómo suena: b/v, s/c/z, h muda, ll/y, letras dobles.
+  function fon(w) {
+    return w.replace(/ch/g, '7').replace(/h/g, '').replace(/ll/g, 'y').replace(/v/g, 'b').replace(/qu/g, 'k')
+      .replace(/c(?=[ei])/g, 's').replace(/c/g, 'k').replace(/z/g, 's').replace(/g(?=[ei])/g, 'j').replace(/y$/, 'i').replace(/(.)\1+/g, '$1');
+  }
+  function palabras(t) { return normSede(t).split(/[^a-z]+/).filter(Boolean); }
+  // Iguales, o (de 4 letras o más) con una sola letra de diferencia.
+  function parecidas(a, b) {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+    var i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+  }
+  function buscarNombres(texto, alumnos) {
+    var W = palabras(texto), res = { ids: [], dudas: [], no: [], negado: W.some(function (w) { return NEGAR.test(w); }) };
+    if (res.negado) return res;
+    W = W.filter(function (w) { return !RELLENO.test(w); });
+    var F = W.map(fon), nombres = alumnos.map(function (a) { return { id: a.id, t: palabras(a.nombre).filter(function (w) { return !RELLENO.test(w); }).map(fon) }; });
+    var suelto = [], cerrar = function () { if (suelto.length) res.no.push(suelto.join(' ')); suelto = []; };
+    for (var i = 0; i < W.length;) {
+      var largo = 0, exactas = 0, cand = [];
+      nombres.forEach(function (n) {
+        for (var s = 0; s < n.t.length; s++) {
+          var k = 0, ex = 0;
+          while (i + k < F.length && s + k < n.t.length && parecidas(F[i + k], n.t[s + k])) { if (F[i + k] === n.t[s + k]) ex++; k++; }
+          if (!k || k < largo || (k === largo && ex < exactas)) continue;
+          if (k > largo || ex > exactas) { largo = k; exactas = ex; cand = []; }
+          if (cand.indexOf(n.id) < 0) cand.push(n.id);
+        }
+      });
+      if (!largo) { suelto.push(W[i]); i++; continue; }
+      cerrar();
+      if (cand.length === 1) res.ids.push(cand[0]); else res.dudas.push({ frase: W.slice(i, i + largo).join(' '), ids: cand });
+      i += largo;
+    }
+    cerrar();
+    return res;
+  }
+  // Suma lo que se entendió a lo que ya había (sin repetir: el celular puede mandar la misma frase dos veces).
+  function oir(frase) {
+    var V = S.voz, al = alumnosDe(V.g, mesDe(V.f)), r = buscarNombres(frase, al), pr = presentesSet(V.f, V.g), aus = ausentesSet(V.f, V.g);
+    V.aviso = r.negado ? 'Decí solo los que vinieron: esa frase no la tomé.' : '';
+    function duda(d) { if (!V.dudas.some(function (x) { return x.ids.join() === d.ids.join(); })) V.dudas.push(d); }
+    r.ids.forEach(function (aid) {
+      if (pr[aid] || aid in V.sel) return;
+      if (aus[aid]) duda({ frase: alumno(aid).nombre + ' (tiene ✗)', ids: [aid] }); else V.sel[aid] = true;
+    });
+    r.dudas.forEach(duda);
+    r.no.forEach(function (x) { if (V.no.indexOf(x) < 0) V.no.push(x); });
+  }
+  var Rec = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, sinNada = 0;
+  var ERR_VOZ = { 'not-allowed': 'El micrófono no está permitido.', 'service-not-allowed': 'El micrófono no está permitido.',
+    'network': 'Sin señal: la voz necesita conexión.', 'audio-capture': 'No encuentro el micrófono.' };
+  function arrancarVoz() {
+    var r = rec = new Rec();
+    r.lang = 'es-AR'; r.continuous = true; r.interimResults = false;
+    r.onresult = function (e) {
+      if (!S.voz) return;
+      for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) oir(e.results[i][0].transcript);
+      sinNada = 0; render();
+    };
+    r.onerror = function (e) {
+      if (!S.voz || e.error === 'no-speech' || e.error === 'aborted') return;
+      S.voz.oyendo = false; S.voz.aviso = (ERR_VOZ[e.error] || 'No pude escuchar.') + ' Podés escribir o dictar los nombres abajo.'; render();
+    };
+    // En Android se corta en cada pausa: se vuelve a arrancar mientras Héctor no lo apague.
+    r.onend = function () {
+      if (r !== rec || !S.voz || !S.voz.oyendo) return;
+      if (++sinNada > 8) { S.voz.oyendo = false; S.voz.aviso = 'Dejé de escuchar. Tocá de nuevo si falta alguien.'; return render(); }
+      arrancarVoz();
+    };
+    try { r.start(); } catch (e) { S.voz.oyendo = false; S.voz.aviso = 'No pude escuchar. Podés escribir o dictar los nombres abajo.'; }
+  }
+  // cortar = true al cerrar: se descarta lo que estuviera por llegar.
+  function vozParar(cortar) {
+    if (S.voz) S.voz.oyendo = false;
+    if (rec) try { if (cortar) rec.abort(); else rec.stop(); } catch (e) {}
+    if (cortar) rec = null;
+  }
+  function vVoz() {
+    var V = S.voz, g = grupo(V.g); if (!g) { S.voz = null; return ''; }
+    var elegidos = Object.keys(V.sel).map(alumno).filter(Boolean).sort(porNombre), n = elegidos.filter(function (a) { return V.sel[a.id]; }).length;
+    var h = '<div class="tuto-fondo"><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="voz-t"><h2 id="voz-t">Decir los nombres</h2>' +
+      '<p class="muted" style="font-size:16px">' + esc(g.hora + ' · ' + g.sede + ' · ' + fechaLarga(V.f)) + '</p>' +
+      (Rec ? '<button class="btn' + (V.oyendo ? ' sec' : '') + '" data-a="' + (V.oyendo ? 'vozCallar' : 'vozEscuchar') + '">' + (V.oyendo ? 'Escuchando… tocá para parar' : 'Tocá y decí quiénes vinieron') + '</button>'
+        : '<p class="franja">Este celular no puede escuchar desde la app. Escribí los nombres abajo, o dictalos con el micrófono del teclado.</p>') +
+      (V.aviso ? '<p class="franja">' + esc(V.aviso) + '</p>' : '') +
+      elegidos.map(function (a) {
+        return '<button class="opcion" data-a="vozSacar" data-id="' + esc(a.id) + '" aria-pressed="' + V.sel[a.id] + '">' + (V.sel[a.id] ? '✓ ' : '') + esc(a.nombre) + '</button>';
+      }).join('');
+    V.dudas.forEach(function (d, k) {
+      var ops = d.ids.filter(function (i) { return !V.sel[i]; }); if (!ops.length) return;
+      h += '<div class="pregunta"><b style="font-size:18px">¿Quién es "' + esc(d.frase) + '"?</b>' +
+        ops.map(function (i) { return '<button class="opcion" data-a="vozEs" data-k="' + k + '" data-id="' + esc(i) + '">' + esc(alumno(i).nombre) + '</button>'; }).join('') +
+        '<button class="btn sec" data-a="vozNinguno" data-k="' + k + '">Ninguno</button></div>';
+    });
+    if (V.no.length) h += '<p class="franja">No encontré: ' + esc(V.no.join(', ')) + '</p>';
+    return h + '<div class="campo"><label for="v-texto">O escribí los nombres</label><textarea id="v-texto">' + esc(V.texto) + '</textarea></div>' +
+      '<button class="btn sec" data-a="vozBuscar">Buscar estos nombres</button>' +
+      '<p class="muted chico" style="font-size:14px">La voz la procesa el navegador del celular. No se guarda nada hasta que confirmes.</p>' +
+      '<button class="btn" data-a="vozConfirmar"' + (n ? '' : ' disabled') + '>Confirmar ' + n + (n === 1 ? ' presente' : ' presentes') + '</button>' +
+      '<button class="btn sec" data-a="vozCerrar">Cancelar</button></div></div>';
+  }
+
   // ---------- Detalle de la parte de un lugar (desde Panel) ----------
   // Pensado para sacarle una captura (como el pedacito de Excel de antes) o mandarlo por WhatsApp.
   // Es una pantalla normal (no un cuadro): si la lista es larga, la captura larga del celular la toma entera.
@@ -1321,7 +1536,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   // Se guarda la versión del tutorial que ya se vio. Si sale un paso nuevo (v mayor), al abrir la app
   // se muestra solo ese paso como novedad, sin repetir todo.
   var TUTO_LS = 'taichi_tutorial_visto', TUTO_VER = 19;
-  var VERSION = '2026-12-08b';
+  var VERSION = '2026-12-25';
   function tutoVersion() { try { var v = localStorage.getItem(TUTO_LS); return v == null ? 0 : (Number(v) || 0); } catch (e) { return TUTO_VER; } }
   function marcarTutoVisto() { try { localStorage.setItem(TUTO_LS, String(TUTO_VER)); } catch (e) {} }
   var LAPIZ = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
@@ -1389,25 +1604,58 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     { t: 'Listo', p: 'Si te perdés, tocá "Ayuda" arriba en Grupos y vuelve este tutorial. Y si algo no anda, avisale a Ariel.',
       demo: '' }
   ];
+  // Pasos que cambian con la beta prendida (n: se muestran al prenderla por primera vez).
+  var TUTO_BETA = {
+    'Cobrar': [
+      { n: 1, t: 'Cobrar en un toque', p: 'Cuando alguien te paga, tocá su nombre y después "Efectivo" o "Transferencia": queda anotado lo que debe de ese mes. Si pagó otra cosa, tocá "Otro monto o mes". Si te equivocaste, tocá "Deshacer" en el cartel de abajo. Ahí también podés recordarle por WhatsApp.',
+      demo: '<div class="alumno" style="padding:10px 14px"><span class="nom" style="padding:0;min-height:0"><b>Gustavo</b><span class="estado mal">Debe $55.000 ›</span></span></div><div class="dos"><div class="btn" style="font-size:15px">Efectivo</div><div class="btn" style="font-size:15px">Transferencia</div></div>' },
+      { n: 1, t: 'Los que faltaron', p: 'Marcá con ✓ a los que vinieron y, abajo de la lista, tocá "Los que quedan faltaron": a todos los demás les pone la ✗ de una.',
+      demo: '<div class="btn sec" style="font-size:16px">Los 4 que quedan faltaron</div>' },
+      { n: 1, t: 'Decir los nombres', p: 'Adentro de un grupo, tocá "Decir los nombres", tocá el botón verde y decí quiénes vinieron. Te muestra a quién entendió; si hay dos con el mismo nombre, te pregunta. No se anota nada hasta que tocás "Confirmar". Si no escucha bien, escribí los nombres.',
+      demo: '<div class="opcion" style="padding:12px" aria-pressed="true">✓ Marta</div><div class="btn" style="font-size:16px">Confirmar 1 presente</div>' }],
+    'Presente o ausente': [
+      { v: 19, t: 'Presente o ausente', p: 'Al lado de cada alumno hay dos botones: ✓ si vino y ✗ si faltó. Arriba te dice cuántos quedan sin marcar. Si alguien te avisa que va a faltar, entrá a su grupo, tocá la flecha › hasta esa clase y tocale la ✗: ese día ya aparece como ausente. Para borrar una marca, tocala otra vez.',
+      demo: '<div class="alumno"><span class="nom"><b>Maria Pia</b></span><span class="marcas"><span class="tilde" aria-pressed="true">' + IC.tilde + '</span><span class="tilde aus" aria-pressed="false">' + IC.cruz + '</span></span></div>' +
+        '<div class="alumno"><span class="nom"><b>Gustavo</b><span class="muted chico">Avisó que falta</span></span><span class="marcas"><span class="tilde" aria-pressed="false">' + IC.tilde + '</span><span class="tilde aus" aria-pressed="true">' + IC.cruz + '</span></span></div>' }],
+    'Ver quién vino a cada grupo': [
+      { v: 7, n: 1, t: 'Ver quién vino a cada grupo', p: 'Entrá a un grupo, tocá "Más" (arriba a la derecha) y después "Ver asistencias". Ahí está también "Editar grupo". Ahí ves cuántas veces vino cada alumno en el mes y qué días, quién no vino, y quiénes ya no están en el grupo. Con las flechas ‹ › cambiás de mes.',
+      demo: '<div class="btn sec" style="min-height:44px;font-size:16px">Ver asistencias</div>' +
+        '<div class="alumno" style="padding-right:14px"><span class="nom"><b>Maria Pia</b><span class="estado ok">Vino a 3 de 4 clases</span><span class="muted chico">2/11 · 4/11 · 6/11</span></span></div>' +
+        '<div class="alumno" style="padding-right:14px"><span class="nom"><b>Gustavo</b><span class="estado mal">No vino este mes</span></span></div>' }],
+    'Clases nuevas y horarios': [
+      { v: 3, t: 'Clases nuevas y horarios', p: 'Todo lo de los grupos está en Grupos (abajo a la izquierda). Tocá un grupo para verlo y pasar lista, o el lápiz al costado para cambiarle los días o la hora, o cerrarlo. Para abrir una clase nueva, tocá "+ Nueva clase" abajo de los grupos.',
+      demo: '<div class="btn" style="font-size:15px">+ Nueva clase</div>' + demoClase.replace('chip fuerte">Pasar lista', 'chip">Ver grupo') }],
+    'La clase anterior': [
+      { v: 10, t: 'La clase anterior', p: 'Adentro de un grupo, tocá la flecha ‹ al lado de la fecha para ir a la clase anterior. Si te olvidaste de pasar lista o de sumar a alguien que vino a recuperar, hacelo ahí: queda con la fecha de ese día. La flecha › te vuelve hacia hoy y también va a clases que todavía no llegaron: ahí no se puede tildar antes, solo anotar quién avisó que falta. Las flechas saltan solo a los días del grupo; si no te lleva al día que buscás, revisá los días con el lápiz del grupo.',
+      demo: '<div class="fecha-nav"><span class="btn sec">‹</span><b>Lunes 2 de noviembre</b><span class="btn sec">›</span></div>' }],
+    'Grupos que hoy no tienen clase': [
+      { v: 10, t: 'Grupos que hoy no tienen clase', p: 'Si entrás a un grupo que hoy no tiene clase (de los de abajo en Grupos), ves su lista pero no podés marcar presentes: arriba aparece un aviso en naranja. Así no quedan presentes en un día sin clase. Si querías otro grupo, volvé con "‹ Grupos". Para ver su última clase, tocá la flecha ‹.',
+      demo: '<p class="franja">Este grupo no tiene clase hoy (lunes), así que no se puede pasar lista.</p>' }]
+  };
+  function pasos() { return beta ? [].concat.apply([], TUTO.map(function (x) { return TUTO_BETA[x.t] || [x]; })) : TUTO; }
   function vTutorial() {
-    var i = S.tuto, s = TUTO[i], nov = S.tutoNovedad, ultimo = nov ? nov.indexOf(i) === nov.length - 1 : i === TUTO.length - 1;
+    var T = pasos(), i = S.tuto, s = T[i], nov = S.tutoNovedad, ultimo = nov ? nov.indexOf(i) === nov.length - 1 : i === T.length - 1;
     return '<div class="tuto-fondo"><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="tuto-t">' +
-      '<div class="tuto-pasos" aria-hidden="true">' + TUTO.map(function (_, k) { return '<span' + (k === i ? ' class="on"' : '') + '></span>'; }).join('') + '</div>' +
+      '<div class="tuto-pasos" aria-hidden="true">' + T.map(function (_, k) { return '<span' + (k === i ? ' class="on"' : '') + '></span>'; }).join('') + '</div>' +
       (S.tutoNovedad ? '<span class="chip fuerte" style="align-self:flex-start">Nuevo en la app</span>' : '') +
       (s.arriba ? '<div style="display:flex;justify-content:center">' + logo('grande') + '</div>' : '') +
       '<h2 id="tuto-t">' + esc(s.t) + '</h2><p>' + esc(s.p) + '</p>' +
       (s.demo ? '<div class="demo" aria-hidden="true">' + s.demo + '</div>' : '') +
       '<div class="dos">' + (i > 0 && !S.tutoNovedad ? '<button class="btn sec" data-a="tutoAnt">Atrás</button>' : (S.tutoNovedad ? '<button class="btn sec" data-a="tutoAbrir">Ver todo</button>' : '<button class="btn sec" data-a="tutoCerrar">Saltar</button>')) +
       '<button class="btn" id="tuto-sig" data-a="' + (ultimo ? 'tutoCerrar' : 'tutoSig') + '">' + (nov ? (ultimo ? 'Entendido' : 'Siguiente') : (ultimo ? 'Empezar' : 'Siguiente')) + '</button></div>' +
-      '<p class="chico muted" style="text-align:center;font-size:14px">' + (nov ? (nov.length > 1 ? 'Novedad ' + (nov.indexOf(i) + 1) + ' de ' + nov.length : '') : 'Paso ' + (i + 1) + ' de ' + TUTO.length) + '</p>' + '</div></div>';
+      '<p class="chico muted" style="text-align:center;font-size:14px">' + (nov ? (nov.length > 1 ? 'Novedad ' + (nov.indexOf(i) + 1) + ' de ' + nov.length : '') : 'Paso ' + (i + 1) + ' de ' + T.length) + '</p>' + '</div></div>';
   }
+
+  // Versión nueva (beta, 25/12), por celular y apagada de fábrica. Apagada, la app es la de siempre.
+  var BETA_LS = 'taichi_beta', beta = false;
+  try { beta = localStorage.getItem(BETA_LS) === '1'; } catch (e) {}
 
   // ---------- Render ----------
   var app = document.getElementById('app');
   function render() {
     var foco = document.activeElement && document.activeElement.id;
     var pos = foco && document.activeElement.selectionStart;
-    var h;
+    var h, cuadro = document.querySelector('.tuto'), bajado = cuadro && S.tuto == null ? cuadro.scrollTop : 0;
     if (S.vista === 'conectar' || !cfg) h = vConectar();
     else if (!D) h = '<header><h1>Tai Chi</h1>' + (S.error ? '' : '<p class="sub">Cargando…</p>') + sync() + '</header>';
     else {
@@ -1415,18 +1663,22 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         var visto = tutoVersion();
         if (!visto) { S.tutoAuto = true; S.tuto = 0; }
         else if (visto < TUTO_VER) {
-          var nuevos = []; TUTO.forEach(function (x, k) { if (x.v > visto) nuevos.push(k); });
+          var nuevos = []; pasos().forEach(function (x, k) { if (x.v > visto) nuevos.push(k); });
           if (nuevos.length) { S.tutoAuto = true; S.tuto = nuevos[0]; S.tutoNovedad = nuevos; } else marcarTutoVisto();
         }
       }
       h = ({ hoy: vHoy, lista: vLista, cobro: vCobro, alumnos: vAlumnos, ficha: vFicha, editar: vEditar, panel: vPanel, grupos: vHoy, grupoEdit: vGrupoEdit, grupoCerrar: vGrupoCerrar, asist: vAsist, parte: vParte, meses: vMeses, transf: vTransf })[S.vista]() + barra();
       if (S.presDia && S.tuto == null) { h += vPresentes(); foco = 'pres-volver'; pos = null; }
+      // Sin foco forzado: con letra grande bajaría hasta "Volver" y no se vería el nombre.
+      if (S.hoja && S.tuto == null) h += vHojaPago();
+      if (S.voz && S.tuto == null) h += vVoz();
       if (S.tuto != null) { h += vTutorial(); foco = 'tuto-sig'; pos = null; }
     }
     // Para la compu: qué pantalla es (y si es de las anchas, con listas en columnas).
     var cl = (S.vista === 'conectar' || !cfg) ? 'conectar' : !D ? 'cargando' : (S.vista === 'cobro' && S.pago) ? 'pago' : S.vista;
-    app.className = 'v-' + cl + ({ hoy: 1, grupos: 1, lista: 1, alumnos: 1, cobro: 1, panel: 1, asist: 1 }[cl] ? ' ancho' : '');
+    app.className = 'v-' + cl + ({ hoy: 1, grupos: 1, lista: 1, alumnos: 1, cobro: 1, panel: 1, asist: 1 }[cl] ? ' ancho' : '') + (beta ? ' beta' : '');
     app.innerHTML = h;
+    if (bajado) { cuadro = document.querySelector('.tuto'); if (cuadro) cuadro.scrollTop = bajado; }
     if (foco) {
       var el = document.getElementById(foco);
       if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (e) {} }
@@ -1434,10 +1686,15 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   }
 
   var tToast;
-  function toast(txt, mal) {
+  function toast(txt, mal, deshacer) {
     var t = document.getElementById('toast');
     t.textContent = txt; t.className = mal ? 'mal' : ''; t.style.display = 'block';
-    clearTimeout(tToast); tToast = setTimeout(function () { t.style.display = 'none'; }, 3000);
+    if (deshacer) {
+      var b = document.createElement('button'); b.textContent = 'Deshacer';
+      b.onclick = function () { t.style.display = 'none'; deshacer(); };
+      t.appendChild(b);
+    }
+    clearTimeout(tToast); tToast = setTimeout(function () { t.style.display = 'none'; }, deshacer ? 8000 : 3000);
   }
 
   function ir(v) {
@@ -1446,7 +1703,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     if (v === 'cobro') S.pago = null;
     if (v === 'alumnos' || v === 'cobro') S.buscar = '';
     if (S.recupAbierto) { S.recupAbierto = false; S.buscar = ''; }
-    S.presDia = null;
+    S.presDia = null; S.hoja = null; S.mas = false; vozParar(true); S.voz = null;
     S.vista = v;
     window.scrollTo(0, 0);
     render();
@@ -1525,6 +1782,63 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
 
   // ---------- Acciones ----------
   var A = {
+    vozAbrir: function () { S.voz = { g: S.grupo, f: S.fecha, oyendo: false, texto: '', sel: {}, dudas: [], no: [], aviso: '' }; render(); },
+    vozEscuchar: function () { S.voz.oyendo = true; S.voz.aviso = ''; sinNada = 0; arrancarVoz(); render(); },
+    vozCallar: function () { vozParar(false); render(); },
+    vozCerrar: function () { vozParar(true); S.voz = null; render(); },
+    vozSacar: function (d) { S.voz.sel[d.id] = !S.voz.sel[d.id]; render(); },
+    vozEs: function (d) { S.voz.sel[d.id] = true; S.voz.dudas.splice(Number(d.k), 1); render(); },
+    vozNinguno: function (d) { S.voz.dudas.splice(Number(d.k), 1); render(); },
+    vozBuscar: function () { if (S.voz.texto.trim()) { oir(S.voz.texto); if (!S.voz.aviso) S.voz.texto = ''; } render(); },
+    vozConfirmar: function () {
+      var V = S.voz, f = V.f, g = V.g, aus = ausentesSet(f, g), gr = grupo(g);
+      var ids = Object.keys(V.sel).filter(function (i) { return V.sel[i]; });
+      if (!ids.length || !gr || !sePuedeTildar(gr, f, true)) return;
+      vozParar(true); S.voz = null;
+      var poner = function (aid, on) { var d = { fecha: f, grupo: g, alumno: aid, on: on }; aplicarPresente(d, on); encolar('presente', d); };
+      ids.forEach(function (aid) { poner(aid, true); });
+      guardarCache(); render();
+      toast(ids.length === 1 ? '1 presente anotado' : ids.length + ' presentes anotados', false, function () {
+        var ahora = presentesSet(f, g); ids.forEach(function (aid) { if (ahora[aid]) poner(aid, aus[aid] ? 'ausente' : false); }); guardarCache(); render();
+      });
+    },
+    mas: function () { S.mas = !S.mas; render(); },
+    beta: function () {
+      beta = !beta; S.mas = false;
+      try { localStorage.setItem(BETA_LS, beta ? '1' : '0'); } catch (e) {}
+      // La primera vez que se prende, se explica lo nuevo.
+      var visto = true; try { visto = localStorage.getItem('taichi_beta_visto') === '1'; localStorage.setItem('taichi_beta_visto', '1'); } catch (e) {}
+      if (beta && !visto) {
+        var nuevos = []; pasos().forEach(function (x, k) { if (x.n) nuevos.push(k); });
+        S.tuto = nuevos[0]; S.tutoNovedad = nuevos;
+      }
+      render();
+    },
+    hoja: function (d) { abrirHoja(d.id, d.mes || mesDe(hoy())); },
+    hojaMes: function (d) { abrirHoja(S.hoja.aid, d.m); },
+    hojaCerrar: function () { S.hoja = null; render(); },
+    hojaWa: function () { S.hoja.wa = true; render(); },
+    hojaFicha: function () { var aid = S.hoja.aid; S.hoja = null; A.ficha({ id: aid }); },
+    hojaForm: function () { var H = S.hoja; S.hoja = null; A.cobrar({ id: H.aid, mes: H.mes }); },
+    cobrarYa: function (d) {
+      var H = S.hoja; if (!H || !H.lista) return;
+      var a = alumno(H.aid), falta = valoresEn(a, H.mes).cuota - pagado(a.id, H.mes);
+      S.hoja = null;
+      if (!(falta > 0) || !estadoPago(a, H.mes).debe) return render();
+      mandarPago({ id: id(), alumno: a.id, monto: falta, medio: d.m, mes: H.mes, fecha: hoy(), saldado: false });
+    },
+    // "Los demás faltaron": ausente a todos los del grupo sin marcar, con vuelta atrás.
+    resto: function () {
+      var g = grupo(S.grupo), f = S.fecha; if (!g || !hayMes(mesDe(f)) || !sePuedeTildar(g, f, 'ausente')) return;
+      var pr = presentesSet(f, g.id), aus = ausentesSet(f, g.id);
+      var ids = alumnosDe(g.id, mesDe(f)).filter(function (a) { return !pr[a.id] && !aus[a.id]; }).map(function (a) { return a.id; });
+      var poner = function (aid, on) { var d = { fecha: f, grupo: g.id, alumno: aid, on: on }; aplicarPresente(d, on); encolar('presente', d); };
+      ids.forEach(function (aid) { poner(aid, 'ausente'); });
+      guardarCache(); render();
+      toast(ids.length === 1 ? '1 ausente anotado' : ids.length + ' ausentes anotados', false, function () {
+        var ahora = ausentesSet(f, g.id); ids.forEach(function (aid) { if (ahora[aid]) poner(aid, false); }); guardarCache(); render();
+      });
+    },
     tutoAbrir: function () { S.tuto = 0; S.tutoNovedad = false; render(); },
     grupoNuevo: function () { S.gedit = { id: '', sede: '', hora: '', dias: [], tipo: 'semana', fechas: [], precio: 0, activo: true, pct: '', para: '' }; ir('grupoEdit'); },
     grupoTipo: function (d) { S.gedit.tipo = d.t; S.gedit.error = null; render(); },
@@ -1614,7 +1928,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     },
     tutoSig: function () {
       var nov = S.tutoNovedad;
-      S.tuto = nov ? nov[Math.min(nov.length - 1, nov.indexOf(S.tuto) + 1)] : Math.min(TUTO.length - 1, S.tuto + 1); render();
+      S.tuto = nov ? nov[Math.min(nov.length - 1, nov.indexOf(S.tuto) + 1)] : Math.min(pasos().length - 1, S.tuto + 1); render();
     },
     tutoAnt: function () { S.tuto = Math.max(0, S.tuto - 1); render(); },
     tutoCerrar: function () { S.tuto = null; S.tutoNovedad = false; marcarTutoVisto(); render(); },
@@ -1738,17 +2052,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         });
         return;
       }
-      // Cobro nuevo: queda anotado en el celular y se manda (ahora o cuando haya señal).
-      // El id evita duplicados si un envío se corta y se repite.
-      if (!D.pagos.some(function (x) { return x.id === envio.id; })) D.pagos.push(Object.assign({}, envio));
-      var v = S.volverPago || 'cobro'; S.pago = null; S.vista = v; render();
-      encolar('pagar', { p: envio }).then(function () {
-        var pendiente = cola.some(function (x) { return x.accion === 'pagar' && x.datos.p.id === envio.id; });
-        var nom = alumno(envio.alumno) ? alumno(envio.alumno).nombre : '';
-        if (!D.pagos.some(function (x) { return x.id === envio.id; })) return; // la planilla lo rechazó: queda el aviso arriba
-        if (S.claveMal) return toast('El pago quedó guardado en el celular: falta volver a conectar', true);
-        toast(pendiente ? 'Sin señal: el pago de ' + nom + ' quedó guardado en el celular' : 'Pago guardado: ' + plata(envio.monto) + ' de ' + nom);
-      });
+      var v = S.volverPago || 'cobro'; S.pago = null; S.vista = v;
+      mandarPago(envio);
     },
     editarPago: function (d) {
       var p = D.pagos.find(function (x) { return x.id === d.id; }); if (!p) return;
@@ -1762,26 +2067,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     borrarPagoSi: function (d) {
       if (!S.borrarListo) return; // un doble toque sobre "Borrar" no borra
       S.borrarId = null;
-      var p = D.pagos.find(function (x) { return x.id === d.id; });
-      D.pagos = D.pagos.filter(function (x) { return x.id !== d.id; });
-      function delPago(x) { return x.datos.p && x.datos.p.id === d.id; }
-      var i = cola.findIndex(function (x) { return x.accion === 'pagar' && x.datos.p.id === d.id; });
-      var saliendo = function (x) { return x.intentado || (x === cola[0] && enviando); };
-      // Si nunca se intentó mandar, alcanza con sacarlo de la cola (con sus correcciones).
-      if (i >= 0 && !saliendo(cola[i])) {
-        cola = cola.filter(function (x) { return !delPago(x); }); guardarCola(); guardarCache(); render(); toast('Pago borrado'); return;
-      }
-      // Si algo de ese pago está saliendo ahora, el borrado va detrás en la cola.
-      if (cola.some(delPago)) {
-        cola = cola.filter(function (x) { return !delPago(x) || saliendo(x); });
-        cola.push({ accion: 'borrarPago', datos: { id: d.id } }); guardarCola(); guardarCache(); render();
-        vaciarCola().then(function () { toast(cola.some(function (x) { return x.accion === 'borrarPago' && x.datos.id === d.id; }) ? 'Sin señal: el borrado quedó guardado en el celular' : 'Pago borrado'); });
-        return;
-      }
-      render();
-      llamar('borrarPago', { id: d.id }).then(function () { cambios++; guardarCache(); toast('Pago borrado'); }).catch(function (e) {
-        if (p) D.pagos.push(p); render(); toast('No se borró: ' + (sinSenalReal(e) ? 'sin señal, borrarlo necesita conexión' : e.message), true);
-      });
+      quitarPago(d.id);
     },
     toggle: function (d) {
       var f = S.fecha, g = S.grupo, aid = d.id, gr = grupo(g);
@@ -1888,6 +2174,12 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       S.conn = { url: document.getElementById('c-url').value, tokenEscrito: document.getElementById('c-token').value };
       guardarBorrConn(S.conn); return;
     }
+    if (t === 'h-msg' && S.hoja) {
+      S.hoja.texto = e.target.value;
+      var w = document.getElementById('h-wa'); if (w) w.href = w.href.split('?')[0] + '?text=' + encodeURIComponent(S.hoja.texto);
+      return;
+    }
+    if (t === 'v-texto' && S.voz) { S.voz.texto = e.target.value; return; }
     var c = e.target.dataset && e.target.dataset.campo; if (!c) return;
     var v = e.target.value;
     if (c === 'buscar') { S.buscar = v; render(); return; }
@@ -1919,8 +2211,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   });
 
   // Recargar al volver a la app y cada 5 minutos si queda abierta (antes manda lo pendiente).
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible') return; chequearDia(); render(); if (cfg && !S.cargando) cargar(); });
-  setInterval(function () { chequearDia(); if (document.visibilityState === 'visible' && cfg && !S.cargando && !S.pago && !S.edit) cargar(); }, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible') { vozParar(true); if (S.voz) render(); return; } chequearDia(); render(); if (cfg && !S.cargando) cargar(); });
+  setInterval(function () { chequearDia(); if (document.visibilityState === 'visible' && cfg && !S.cargando && !S.pago && !S.edit && !S.hoja) cargar(); }, 5 * 60 * 1000);
   // Lo guardado en el celular se reintenta al volver la señal y cada 30 segundos.
   window.addEventListener('online', function () { if (cfg) vaciarCola(); });
   setInterval(function () { if (cfg && cola.length) vaciarCola(); }, 30 * 1000);
