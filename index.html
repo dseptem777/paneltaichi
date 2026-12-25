@@ -147,6 +147,9 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
 .fecha-nav b { flex: 1; text-align: center; font-size: 16px; }
 .fecha-nav button { width: 46px; min-height: 44px; padding: 0; flex-shrink: 0; font-size: 20px; }
 #toast button { display: block; margin: 8px auto 0; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #fff; color: var(--verde-oscuro); font-weight: 700; cursor: pointer; }
+/* Modo 2027: con 3 pestañas el texto entra grande también en pantallas angostas. */
+@media (max-width: 899px) { nav.barra.b3 button { font-size: 15px; letter-spacing: 0; } }
+.beta-nota { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; font-weight: 700; color: var(--muted); }
 /* Compu (pantalla ancha, pedido de Ariel 10/11): la barra de abajo pasa a menú a la izquierda y las listas usan
    varias columnas. Los formularios y los detalles siguen angostos. En el celu no cambia nada. */
 @media (min-width: 900px) {
@@ -267,7 +270,17 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     volver: 'hoy'
   };
 
-  function mesActivo() { return (S.vista === 'panel' || S.vista === 'asist' || S.vista === 'parte' || S.vista === 'meses') ? S.mesPanel : mesDe(S.fecha); }
+  function mesActivo() { return ['panel', 'asist', 'parte', 'meses', 'plata', 'porGrupo'].indexOf(S.vista) >= 0 ? S.mesPanel : mesDe(S.fecha); }
+
+  // ---------- Modo 2027 (beta, 25/12) ----------
+  // Héctor lo prende y lo apaga desde el pie de Panel / Plata. Los datos y la cola son los mismos en los dos modos.
+  var BETA_LS = 'taichi_beta', beta = false;
+  try { beta = localStorage.getItem(BETA_LS) === '1'; } catch (e) {}
+  // Un solo desvío: en la beta, Panel y la lista de Cobros son "Plata"; fuera de la beta, al revés.
+  function desvio(v) {
+    if (beta) return v === 'panel' || (v === 'cobro' && !S.pago) ? 'plata' : v;
+    return v === 'plata' || v === 'porGrupo' ? 'panel' : v;
+  }
 
   // ---------- Sin conexión ----------
   // Presentes y cobros nuevos van primero a una cola guardada en el celular y se mandan
@@ -627,10 +640,12 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   };
 
   function barra() {
-    var tabs = [['hoy', 'Grupos'], ['alumnos', 'Alumnos'], ['cobro', 'Cobros'], ['panel', 'Panel'], ['meses', 'Reportes']];
+    var tabs = beta ? [['hoy', 'Grupos'], ['alumnos', 'Alumnos'], ['plata', 'Plata']] :
+      [['hoy', 'Grupos'], ['alumnos', 'Alumnos'], ['cobro', 'Cobros'], ['panel', 'Panel'], ['meses', 'Reportes']];
     var actual = { lista: 'hoy', ficha: 'alumnos', editar: 'alumnos', grupos: 'hoy', grupoEdit: 'hoy', grupoCerrar: 'hoy', asist: (S.volverAsist === 'lista' ? 'hoy' : 'panel'), parte: 'panel', transf: 'cobro' }[S.vista] || S.vista;
-    return '<nav class="barra" aria-label="Secciones"><div>' + tabs.map(function (t) {
-      return '<button data-a="ir" data-barra="1" data-v="' + t[0] + '"' + (actual === t[0] ? ' aria-current="page"' : '') + '>' + IC[t[0] === 'cobro' ? 'cobros' : t[0]] + t[1] + '</button>';
+    if (beta) actual = { panel: 'plata', cobro: 'plata', parte: 'plata', transf: 'plata', meses: 'plata', porGrupo: 'plata', plata: 'plata', asist: (S.volverAsist === 'lista' ? 'hoy' : 'plata') }[S.vista] || actual;
+    return '<nav class="barra' + (beta ? ' b3' : '') + '" aria-label="Secciones"><div' + (beta ? ' style="grid-template-columns:repeat(3,minmax(0,1fr))"' : '') + '>' + tabs.map(function (t) {
+      return '<button data-a="ir" data-barra="1" data-v="' + t[0] + '"' + (actual === t[0] ? ' aria-current="page"' : '') + '>' + IC[t[0] === 'cobro' || t[0] === 'plata' ? 'cobros' : t[0]] + t[1] + '</button>';
     }).join('') + '</div></nav>';
   }
 
@@ -918,12 +933,18 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
 
   // La lista de quién debe está solo acá. Con ‹ › se ven los meses anteriores (no hace falta señal: los pagos están todos).
   function vElegirCobro() {
-    var mes = S.mesCobro, r = resumenMes(mes), q = S.buscar.trim().toLowerCase(), nomMes = MESES[Number(mes.slice(5)) - 1];
+    var mes = S.mesCobro, r = resumenMes(mes), nomMes = MESES[Number(mes.slice(5)) - 1];
     var h = '<header><div class="fila"><p class="sub">' + esc(nombreMes(mes)) + '</p><div class="dianav"><button data-a="mesCobro" data-n="-1" aria-label="Mes anterior">‹</button><button data-a="mesCobro" data-n="1" aria-label="Mes siguiente">›</button></div></div>' +
       '<h1>Cobros</h1>' + sync() + '</header><main>' +
       (mes !== mesDe(hoy()) ? '<button class="btn sec" data-a="mesCobroHoy">Volver a ' + esc(MESES[Number(mesDe(hoy()).slice(5)) - 1]) + '</button>' : '') +
       '<button class="btn sec" data-a="ir" data-v="transf">Transferencias de ' + esc(nomMes) + '</button>' +
-      '<div class="campo"><label for="b-cobro">Buscar alumno</label><input id="b-cobro" type="search" data-campo="buscar" value="' + esc(S.buscar) + '" placeholder="Nombre"></div>';
+      '';
+    return h + listaDeben(mes, r) + '</main>';
+  }
+  // Buscador y quién debe: lo usan Cobros y Plata.
+  function listaDeben(mes, r) {
+    var q = S.buscar.trim().toLowerCase(), nomMes = MESES[Number(mes.slice(5)) - 1];
+    var h = '<div class="campo"><label for="b-cobro">Buscar alumno</label><input id="b-cobro" type="search" data-campo="buscar" value="' + esc(S.buscar) + '" placeholder="Nombre"></div>';
     var lista = q ? D.alumnos.filter(function (a) { return a.activo && a.nombre.toLowerCase().indexOf(q) >= 0; }).sort(porNombre).map(function (a) { return { a: a }; }) : r.deben;
     h += '<h2>' + (q ? 'Resultados' : 'Deben ' + nomMes + ' (' + r.deben.length + ')') + '</h2><ul class="lista">';
     if (!lista.length) h += '<li class="vacio">' + (q ? 'No encontré a nadie con ese nombre.' : 'Pagaron todos.') + '</li>';
@@ -933,7 +954,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       var accion = x.taller ? 'cobrarTaller' : (esTaller(grupo(x.a.grupo)) || esTaller(g)) ? 'cobrar' : 'hoja';
       h += '<li class="alumno"><button class="nom" data-a="' + accion + '" data-id="' + esc(x.a.id) + '" data-mes="' + mes + '"' + (x.taller ? ' data-g="' + esc(x.taller.id) + '"' : '') + '><b>' + esc(x.a.nombre) + '</b><span class="chico muted">' + esc(g ? (esTaller(g) ? 'Taller ' + g.sede + ' · ' + fechasTxt(g) : g.nombre) : '') + '</span><span class="estado ' + e.cls + '">' + esc(e.txt) + '</span></button></li>';
     });
-    return h + '</ul></main>';
+    return h + '</ul>';
   }
 
   function vAlumnos() {
@@ -1079,19 +1100,24 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     var mes = S.mesPanel;
     if (!hayMes(mes)) return '<header>' + navMes(mes) + '<h1>Panel</h1>' + sync() + '</header><main><p class="vacio">' +
       (S.cargando ? 'Cargando…' : (S.sinSenal ? 'Sin señal: para ver otro mes hace falta conexión.' : 'No se pudo cargar este mes.')) + '</p></main>';
-    var r = resumenMes(mes), activos = r.activos;
-    var pagaron = activos - r.deben.filter(function (x) { return !x.taller; }).length - r.sinCuota;
-    var h = '<header>' + navMes(mes) + '' +
-      '<h1>Panel</h1>' + sync() + '</header><main>' +
-      '<section class="card"><span class="sub">Cobrado</span><div style="display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px"><span class="grande" style="font-size:32px">' + plata(r.cobrado) + '</span><span class="muted chico">de ' + plata(r.esperado) + '</span></div>' +
+    var r = resumenMes(mes);
+    return '<header>' + navMes(mes) + '<h1>Panel</h1>' + sync() + '</header><main>' +
+      cardCobrado(mes, r,
+        // Quién debe está en Cobros (un solo lugar); acá solo el atajo, al mismo mes.
+        '<button class="btn sec" data-a="verDeben">' + (r.deben.length ? 'Ver quién debe ' + MESES[Number(mes.slice(5)) - 1] + ' (' + r.deben.length + ')' : 'Pagaron todos') + '</button>') +
+      vPartesPanel(mes) +
+      '<section style="display:flex;flex-direction:column;gap:10px"><h2>Por grupo</h2>' + cardsGrupos(mes, r) + '</section>' + pie() + '</main>';
+  }
+  function cardCobrado(mes, r, extra) {
+    var activos = r.activos, pagaron = activos - r.deben.filter(function (x) { return !x.taller; }).length - r.sinCuota;
+    return '<section class="card"><span class="sub">Cobrado</span><div style="display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px"><span class="grande" style="font-size:32px">' + plata(r.cobrado) + '</span><span class="muted chico">de ' + plata(r.esperado) + '</span></div>' +
       '<div class="pista" style="height:12px"><div style="width:' + pct(r.cobrado, r.esperado) + '%"></div></div>' +
       '<div class="dos" style="padding-top:4px"><div><div style="font-size:22px;font-weight:700">' + activos + '</div><div class="muted chico">alumnos</div></div>' +
       '<div><div style="font-size:22px;font-weight:700" class="ok">' + Math.max(0, pagaron) + '</div><div class="muted chico">pagaron</div></div></div>' +
-      '<div class="fila" style="flex-wrap:wrap"><span class="muted">Falta cobrar</span><b class="mal" style="font-size:20px">' + plata(r.falta) + '</b></div>' +
-      // Quién debe está en Cobros (un solo lugar); acá solo el atajo, al mismo mes.
-      '<button class="btn sec" data-a="verDeben">' + (r.deben.length ? 'Ver quién debe ' + MESES[Number(mes.slice(5)) - 1] + ' (' + r.deben.length + ')' : 'Pagaron todos') + '</button></section>' +
-      vPartesPanel(mes) +
-      '<section style="display:flex;flex-direction:column;gap:10px"><h2>Por grupo</h2>';
+      '<div class="fila" style="flex-wrap:wrap"><span class="muted">Falta cobrar</span><b class="mal" style="font-size:20px">' + plata(r.falta) + '</b></div>' + extra + '</section>';
+  }
+  function cardsGrupos(mes, r) {
+    var h = '';
     r.grupos.sort(function (a, b) { return porHora(a.g, b.g); }).forEach(function (x) {
       var delG = D.asistencias.filter(function (y) { return y.grupo === x.g.id && mesDe(y.fecha) === mes; }), clases = delG.length;
       var nf = {}; delG.forEach(function (y) { nf[y.fecha] = true; }); nf = Object.keys(nf).length;
@@ -1106,14 +1132,35 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         '<div class="muted chico">' + (nf ? nf + (nf === 1 ? ' clase' : ' clases') + ' · promedio ' + promedio(clases, nf) + ' por clase' : 'Sin clases con lista este mes') + '</div>' +
         '<button class="btn sec" style="min-height:48px;font-size:16px" data-a="verAsist" data-g="' + esc(x.g.id) + '">Ver asistencias</button></div>';
     });
-    h += '</section>' +
-      (D.planilla ? '<a class="btn sec" href="' + esc(D.planilla) + '" target="_blank" rel="noopener">Abrir la planilla</a>' : '') +
+    return h;
+  }
+  function pie() {
+    return (D.planilla ? '<a class="btn sec" href="' + esc(D.planilla) + '" target="_blank" rel="noopener">Abrir la planilla</a>' : '') +
       '<button class="btn sec" data-a="tutoAbrir">Ver el tutorial</button>' +
       '<button class="btn sec" data-a="ir" data-v="conectar">Cambiar conexión</button>' +
+      (beta ? '' : '<button class="btn sec" data-a="beta" data-on="1">Probar el modo 2027 (beta)</button>') +
       '<p class="muted chico" style="text-align:center;margin:12px 0 0">Hecho por <a href="https://am-digital.com.ar" target="_blank" rel="noopener" style="font-weight:700">AM Digital</a>, de complejo a simple</p>' +
       // Para saber qué versión tiene abierta Héctor cuando avisa de un problema.
-      '<p class="muted chico" style="text-align:center;margin:0">Versión ' + VERSION + '</p></main>';
-    return h;
+      '<p class="muted chico" style="text-align:center;margin:0">Versión ' + VERSION + '</p>';
+  }
+
+  // ---------- Plata (modo 2027): Panel y Cobros en una sola pantalla ----------
+  function vPlata() {
+    var mes = S.mesPanel, r = resumenMes(mes), listo = hayMes(mes);
+    var btn = function (attr, txt) { return '<button class="btn sec" style="flex:1 1 9em;font-size:15px;padding:0 8px" ' + attr + '>' + txt + '</button>'; };
+    var partes = hayPartes() ? D.sedes.filter(function (x) { return x.porcentaje > 0 && resumenParte(x.sede, mes).grupos.length; }) : [];
+    return '<header><div class="beta-nota"><span>Modo 2027 (beta)</span><button class="volver" style="font-size:14px" data-a="beta" data-on="0">Volver al de siempre</button></div>' +
+      navMes(mes) + '<h1>Plata</h1>' + sync() + '</header><main>' +
+      (listo ? cardCobrado(mes, r, '') : avisoMes()) +
+      '<div class="medios">' + btn('data-a="ir" data-v="transf"', 'Transferencias') +
+      partes.map(function (x) { return btn('data-a="verParte" data-s="' + esc(x.sede) + '"', esc(txtPct(x.porcentaje) + ' ' + (x.para || x.sede))); }).join('') +
+      btn('data-a="ir" data-v="porGrupo"', 'Por grupo') + btn('data-a="ir" data-v="meses"', 'Todos los meses') + '</div>' +
+      listaDeben(mes, r) + pie() + '</main>';
+  }
+  function vPorGrupo() {
+    var mes = S.mesPanel;
+    var h = '<header><button class="volver" data-a="ir" data-v="plata">‹ Plata</button>' + navMes(mes) + '<h1>Por grupo</h1>' + sync() + '</header><main>';
+    return h + (hayMes(mes) ? '<section style="display:flex;flex-direction:column;gap:10px">' + cardsGrupos(mes, resumenMes(mes)) + '</section>' : avisoMes()) + '</main>';
   }
 
   // ---------- Reportes (pestaña de la barra, 4/12) ----------
@@ -1132,7 +1179,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         // Se ve como botón (como "Ver asistencias" del Panel) para que quede claro que se toca; la tarjeta entera también anda.
         '<span class="btn sec" style="min-height:48px;font-size:16px;margin-top:4px">Ver ' + MESES[Number(mes.slice(5)) - 1] + ' ›</span></button>';
     }).join('');
-    return '<header><h1>Reportes</h1>' + sync() + '</header><main>' +
+    return '<header>' + (beta ? '<button class="volver" data-a="ir" data-v="plata">‹ Plata</button>' : '') + '<h1>Reportes</h1>' + sync() + '</header><main>' +
       '<section class="card"><span class="sub">Cobrado en total</span><span class="grande">' + plata(total) + '</span></section>' +
       '<section style="display:flex;flex-direction:column;gap:10px">' + cards + '</section></main>';
   }
@@ -1320,7 +1367,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       '<button class="btn" style="flex:1 1 8em" data-a="cobrarYa" data-m="efectivo">Efectivo</button>' +
       '<button class="btn" style="flex:1 1 8em" data-a="cobrarYa" data-m="transferencia">Transferencia</button></div>';
     h += '<button class="btn sec" data-a="hojaForm">Otro monto o mes</button>' +
-      antes.map(function (m) { return '<button class="btn sec" data-a="hojaMes" data-m="' + m + '">También debe ' + esc(MESES[Number(m.slice(5)) - 1]) + '</button>'; }).join('');
+      antes.map(function (m) { return '<button class="btn sec" data-a="hojaMes" data-m="' + esc(m) + '">También debe ' + esc(MESES[Number(m.slice(5)) - 1]) + '</button>'; }).join('');
     if (falta > 0) {
       if (H.texto == null) H.texto = 'Hola ' + a.nombre.split(' ')[0] + ', te recuerdo la cuota de ' + nm + ' de Tai Chi: ' + plata(falta) + '. ¡Gracias!';
       h += H.wa ? '<div class="campo"><label for="h-msg">Mensaje</label><textarea id="h-msg">' + esc(H.texto) + '</textarea></div>' +
@@ -1378,7 +1425,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     var mes = S.mesPanel, R = resumenParte(S.parte, mes); if (!R.grupos.length) { S.vista = 'panel'; return vPanel(); }
     var sede = R.grupos[0].sede, nm = MESES[Number(mes.slice(5)) - 1], para = R.parte.para || 'el lugar', pc = txtPct(R.parte.porcentaje);
     var nav = navMes(mes);
-    var h = '<header><button class="volver" data-a="ir" data-v="panel">‹ Panel</button>' + nav + '<h1 id="parte-t">' + esc(sede) + '</h1>' + sync() + '</header><main>';
+    var h = '<header><button class="volver" data-a="ir" data-v="panel">‹ ' + (beta ? 'Plata' : 'Panel') + '</button>' + nav + '<h1 id="parte-t">' + esc(sede) + '</h1>' + sync() + '</header><main>';
     if (!hayMes(mes)) return h + '<p class="vacio">' + (S.cargando ? 'Cargando…' : (S.sinSenal ? 'Sin señal: para ver otro mes hace falta conexión.' : 'No se pudo cargar este mes.')) + '</p></main>';
     var nombres = R.grupos.filter(function (g) { return g.activo !== false || R.filas.some(function (f) { return valoresEn(f.a, mes).grupo === g.id; }); }).sort(porHora).map(function (g) { return g.nombre; });
     var txt = sede + ' · ' + nombreMes(mes) + '\n\n' + R.filas.map(function (f) { return f.a.nombre + ': ' + plata(f.monto); }).join('\n') +
@@ -1398,7 +1445,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   function vTransf() {
     var mes = S.mesCobro, R = resumenTransf(mes), nm = MESES[Number(mes.slice(5)) - 1], n = R.filas.length;
     var nav = '<div class="fila"><p class="sub">' + esc(nombreMes(mes)) + '</p><div class="dianav"><button data-a="mesCobro" data-n="-1" aria-label="Mes anterior">‹</button><button data-a="mesCobro" data-n="1" aria-label="Mes siguiente">›</button></div></div>';
-    var h = '<header><button class="volver" data-a="ir" data-v="cobro">‹ Cobros</button>' + nav + '<h1 id="transf-t">Transferencias</h1>' + sync() + '</header><main>';
+    var h = '<header><button class="volver" data-a="ir" data-v="cobro">‹ ' + (beta ? 'Plata' : 'Cobros') + '</button>' + nav + '<h1 id="transf-t">Transferencias</h1>' + sync() + '</header><main>';
     return h + '<section class="card parte" style="gap:6px"><b style="font-size:17px">Transferencias de ' + esc(nombreMes(mes)) + '</b><span class="muted chico">Lo que te transfirieron entre el 1 y el último día de ' + nm + '</span>' +
       (n ? '<ul class="parte-lista">' + R.filas.map(function (f) {
         var otra = f.p.mes !== mes ? ' · cuota de ' + MESES[Number(String(f.p.mes).slice(5)) - 1] + (String(f.p.mes).slice(0, 4) !== mes.slice(0, 4) ? ' ' + String(f.p.mes).slice(0, 4) : '') : '';
@@ -1418,16 +1465,21 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   var LAPIZ = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
   var demoClase = '<div class="clase" style="padding:0;overflow:hidden;align-items:stretch;gap:0"><span style="display:flex;flex-grow:1;padding:12px 8px 12px 14px"><span class="txt"><b style="font-size:19px;font-weight:700">9:00 · Bonzi</b><span class="muted chico">Lunes, Jueves</span><span class="chip fuerte">Pasar lista</span></span></span>' +
     '<span style="width:44px;border-left:1px solid var(--line);background:#F2F8F4;color:var(--verde-texto);display:flex;align-items:center;justify-content:center">' + LAPIZ + '</span></div>';
+  function secciones(L) {
+    return L.map(function (x, k) {
+      return '<div style="display:flex;align-items:center;gap:12px;min-height:40px' + (k === 0 ? ';color:var(--verde-texto)' : '') + '">' + IC[x[0]] +
+        '<span style="font-size:16px"><b>' + x[1] + ':</b> <span class="muted">' + x[2] + '</span></span></div>';
+    }).join('');
+  }
   var TUTO = [
     { t: '¡Hola, Héctor!', p: 'Esta app es tu planilla de Tai Chi, pero cómoda para el celular. Todo lo que hagas acá queda en la planilla. Los presentes se guardan solos con cada toque; al cobrar o al cambiar datos, tocás "Guardar".',
       demo: '', arriba: true },
     { t: 'Si no hay señal', p: 'Podés pasar lista y cobrar igual. Lo que hagas queda guardado en el celular y se manda solo cuando vuelve la señal. Mientras tanto, arriba aparece un aviso en naranja. No cierres sesión ni borres los datos del navegador hasta que desaparezca.',
       demo: '<span class="estado-sync mal" style="font-size:15px">Sin señal. 2 cambios guardados en el celular: se mandan solos cuando vuelva la señal.</span>' },
     { t: 'Abajo están las secciones', p: 'Tocá cualquiera para ir ahí. La que está en verde es donde estás ahora.',
-      demo: [['hoy', 'Grupos', 'tus grupos, primero los de hoy'], ['alumnos', 'Alumnos', 'la lista de todos'], ['cobros', 'Cobros', 'quién debe y cobrar'], ['panel', 'Panel', 'cómo va el mes'], ['meses', 'Reportes', 'todos los meses juntos']].map(function (x, k) {
-        return '<div style="display:flex;align-items:center;gap:12px;min-height:40px' + (k === 0 ? ';color:var(--verde-texto)' : '') + '">' + IC[x[0]] +
-          '<span style="font-size:16px"><b>' + x[1] + ':</b> <span class="muted">' + x[2] + '</span></span></div>';
-      }).join('') },
+      m: 'clasico', demo: secciones([['hoy', 'Grupos', 'tus grupos, primero los de hoy'], ['alumnos', 'Alumnos', 'la lista de todos'], ['cobros', 'Cobros', 'quién debe y cobrar'], ['panel', 'Panel', 'cómo va el mes'], ['meses', 'Reportes', 'todos los meses juntos']]) },
+    { t: 'Abajo están las secciones', p: 'Tocá cualquiera para ir ahí. La que está en verde es donde estás ahora.',
+      m: 'beta', demo: secciones([['hoy', 'Grupos', 'tus grupos, primero los de hoy'], ['alumnos', 'Alumnos', 'la lista de todos'], ['cobros', 'Plata', 'lo cobrado, quién debe y los reportes']]) },
     { t: 'Pasar lista', p: 'Al abrir la app ves tus grupos: arriba los que tienen clase hoy y abajo los demás. Tocá un grupo para ver sus alumnos y pasar lista.',
       demo: demoClase },
     { t: 'Marcar quién vino', p: 'Tocá el cuadradito al lado de cada alumno que vino: se pone verde. Si te equivocaste, tocalo otra vez y se borra.',
@@ -1443,7 +1495,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     { v: 6, t: 'Corregir un cobro', p: 'Si te equivocaste en un cobro, andá a la ficha del alumno (tocá su nombre). En "Pagos" tocá "Editar" para cambiar el monto, la forma de pago o el mes. Si el pago no corresponde, tocá "Borrar": te pregunta si estás seguro, y para borrarlo tocás "Sí, borrar" (a la izquierda).',
       demo: '<div class="fila"><span>Noviembre 2026<br><span class="muted chico">2/11 · efectivo</span></span><b class="ok">$55.000</b></div>' +
         '<div style="display:flex;justify-content:flex-end;gap:8px"><span class="chip" style="padding:8px 14px">Editar</span><span class="chip" style="padding:8px 14px;background:var(--pista);color:var(--muted)">Borrar</span></div>' },
-    { v: 8, t: 'Alumnos y Panel', p: 'En Alumnos podés buscar a alguien, ver sus pagos, cambiarle la cuota, agregar alumnos nuevos o darlos de baja. Para ver a los que se fueron, tocá "De baja" arriba de la lista. En la ficha de cada alumno, "Registrar pago" y "WhatsApp" están arriba de todo. En Panel ves cuánto cobraste en el mes y cómo va cada grupo.',
+    { v: 8, m: 'clasico', t: 'Alumnos y Panel', p: 'En Alumnos podés buscar a alguien, ver sus pagos, cambiarle la cuota, agregar alumnos nuevos o darlos de baja. Para ver a los que se fueron, tocá "De baja" arriba de la lista. En la ficha de cada alumno, "Registrar pago" y "WhatsApp" están arriba de todo. En Panel ves cuánto cobraste en el mes y cómo va cada grupo.',
       demo: '<div class="filtros"><span class="chip fuerte" style="padding:8px 14px">Activos</span><span class="chip" style="padding:8px 14px">De baja</span></div>' },
     { v: 20, t: 'Ver quién vino a cada grupo', p: 'Entrá a un grupo, tocá "Más" (arriba a la derecha) y después "Ver asistencias". Ahí está también "Editar grupo". Ahí ves cuántas veces vino cada alumno en el mes y qué días, quién no vino, y quiénes ya no están en el grupo. Con las flechas ‹ › cambiás de mes.',
       demo: '<div class="btn sec" style="min-height:44px;font-size:16px">Ver asistencias</div>' +
@@ -1458,12 +1510,12 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       demo: '<div class="btn" style="font-size:15px">+ Nueva clase</div>' + demoClase.replace('chip fuerte">Pasar lista', 'chip">Ver grupo') },
     { v: 20, t: 'La clase anterior', p: 'Adentro de un grupo, tocá la flecha ‹ al lado de la fecha para ir a la clase anterior. Si te olvidaste de pasar lista o de sumar a alguien que vino a recuperar, hacelo ahí: queda con la fecha de ese día. La flecha › te vuelve hacia hoy y también va a clases que todavía no llegaron: ahí no se puede tildar antes, solo anotar quién avisó que falta. Las flechas saltan solo a los días del grupo; si no te lleva al día que buscás, revisá los días con el lápiz del grupo.',
       demo: '<div class="fecha-nav"><span class="btn sec">‹</span><b>Lunes 2 de noviembre</b><span class="btn sec">›</span></div>' },
-    { v: 6, t: 'Quién debe', p: 'La lista de quién debe está en Cobros. Con las flechas ‹ › de arriba ves los meses anteriores, y tocando a alguien le cobrás ese mes. Desde el Panel, el botón "Ver quién debe" te lleva ahí.',
+    { v: 6, m: 'clasico', t: 'Quién debe', p: 'La lista de quién debe está en Cobros. Con las flechas ‹ › de arriba ves los meses anteriores, y tocando a alguien le cobrás ese mes. Desde el Panel, el botón "Ver quién debe" te lleva ahí.',
       demo: '<div class="fila"><b>Octubre 2026</b><span style="display:flex;gap:4px"><span class="btn sec" style="min-height:40px;width:40px;padding:0">‹</span><span class="btn sec" style="min-height:40px;width:40px;padding:0">›</span></span></div>' +
         '<div class="alumno"><span class="nom"><b>Gustavo</b><span class="estado mal">Debe octubre · $55.000</span></span></div>' },
-    { v: 12, t: 'Lo que le pagás al lugar', p: 'En el Panel, debajo de lo cobrado, ves cuánto le toca a la UVLS ese mes: el 30% de lo que se cobró de las cuotas de Liniers (también lo que se pague tarde). Tocá "Ver el detalle para mandar": aparece cada alumno que pagó con lo que pagó, el total y el 30%. Sacale una captura o tocá "Mandar por WhatsApp" y elegí a quién. Si cambia el porcentaje, se corrige con el lápiz del grupo, en "Parte para el lugar".',
+    { v: 12, m: 'clasico', t: 'Lo que le pagás al lugar', p: 'En el Panel, debajo de lo cobrado, ves cuánto le toca a la UVLS ese mes: el 30% de lo que se cobró de las cuotas de Liniers (también lo que se pague tarde). Tocá "Ver el detalle para mandar": aparece cada alumno que pagó con lo que pagó, el total y el 30%. Sacale una captura o tocá "Mandar por WhatsApp" y elegí a quién. Si cambia el porcentaje, se corrige con el lápiz del grupo, en "Parte para el lugar".',
       demo: '<div class="fila"><span class="muted">30% para UVLS</span><b class="mal" style="font-size:20px">$99.000</b></div><div class="btn sec" style="font-size:16px">Ver el detalle para mandar</div>' },
-    { v: 13, t: 'Cuánto te transfirieron', p: 'En Cobros, tocá "Transferencias de" y el mes: ves quién te transfirió, qué día y cuánto, y el total. Cuenta lo que te transfirieron en ese mes, sea el 5 o el 30, aunque sea la cuota de otro mes (en ese caso lo dice abajo del nombre). Con las flechas ‹ › cambiás de mes.',
+    { v: 13, m: 'clasico', t: 'Cuánto te transfirieron', p: 'En Cobros, tocá "Transferencias de" y el mes: ves quién te transfirió, qué día y cuánto, y el total. Cuenta lo que te transfirieron en ese mes, sea el 5 o el 30, aunque sea la cuota de otro mes (en ese caso lo dice abajo del nombre). Con las flechas ‹ › cambiás de mes.',
       demo: '<div class="btn sec" style="font-size:16px">Transferencias de noviembre</div><div class="fila"><span>Gustavo<br><span class="muted chico">3/11</span></span><b>$55.000</b></div>' },
     { v: 15, t: 'Talleres', p: 'Para una clase suelta, tocá "+ Nueva clase", elegí "Fechas sueltas (taller)" y poné la fecha y el precio. Sale en "Clases de hoy" solo ese día. Para cambiarlo, "Editar taller".',
       demo: '<div class="dos"><div class="btn sec" style="font-size:15px">Todas las semanas</div><div class="btn" style="font-size:15px">Fechas sueltas (taller)</div></div>' },
@@ -1473,26 +1525,31 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       demo: '<div class="alumno" style="flex-direction:column;align-items:flex-start;gap:4px;padding:10px 14px"><span class="nom" style="padding:0;min-height:0"><b>Rosa</b><span class="estado mal">Debe el taller · $15.000</span></span><span style="display:flex;gap:8px"><span class="chip debe">Cobrar taller</span><span class="chip">Invitado</span></span></div>' },
     { v: 16, t: 'Si alguien paga menos y se lo aceptás', p: 'Al registrar el pago, si el monto no llega a la cuota aparece "Con esto queda pagado…". Tocalo y ese mes no figura como que debe. En su ficha el pago dice "saldó el mes".',
       demo: '<div class="opcion" style="text-align:left;padding:10px 14px" aria-pressed="true">✓ Con esto queda pagado noviembre</div>' },
-    { v: 18, t: 'Reportes', p: 'Abajo, en Reportes, ves todos los meses juntos: lo que cobraste, lo que falta cobrar y el promedio de presentes por clase de cada uno. Tocá un mes para verlo entero en el Panel. Las flechas ‹ › del Panel saltan los meses que no tienen nada.',
+    { v: 18, m: 'clasico', t: 'Reportes', p: 'Abajo, en Reportes, ves todos los meses juntos: lo que cobraste, lo que falta cobrar y el promedio de presentes por clase de cada uno. Tocá un mes para verlo entero en el Panel. Las flechas ‹ › del Panel saltan los meses que no tienen nada.',
       demo: '<div style="display:flex;align-items:center;gap:12px;min-height:40px;color:var(--verde-texto)">' + IC.meses + '<span style="font-size:16px"><b>Reportes</b></span></div>' },
     { v: 6, t: 'Cambios a mitad de mes', p: 'Cuando le cambiás la cuota o el grupo a alguien, o lo das de baja, la app te pregunta desde qué mes vale. Si ya te pagó este mes con la cuota de antes, o si te debe este mes y se va, elegí el mes que viene.',
       demo: '<div class="opcion" style="text-align:left;padding:10px 14px">Desde este mes</div><div class="opcion" style="text-align:left;padding:10px 14px">Desde el mes que viene</div>' },
     { v: 10, t: 'Grupos que hoy no tienen clase', p: 'Si entrás a un grupo que hoy no tiene clase (de los de abajo en Grupos), ves su lista pero no podés marcar presentes: arriba aparece un aviso en naranja. Así no quedan presentes en un día sin clase. Si querías otro grupo, volvé con "‹ Grupos". Para ver su última clase, tocá la flecha ‹.',
       demo: '<p class="franja">Este grupo no tiene clase hoy (lunes), así que no se puede pasar lista.</p>' },
+    { v: 20, m: 'clasico', t: 'Probá el modo 2027', p: 'Es una prueba: en el Panel, abajo de todo, tocá "Probar el modo 2027". Cobros, Panel y Reportes pasan a ser una sola sección, "Plata", y podés pasar lista diciendo los nombres. Si no te gusta, tocá "Volver al de siempre".',
+      demo: '<div class="btn sec" style="font-size:16px">Probar el modo 2027 (beta)</div>' },
+    { v: 20, m: 'beta', t: 'Plata', p: 'Acá está todo lo de la plata del mes: lo cobrado, lo que falta y quién debe. Tocá a alguien para cobrarle. Con los botones de arriba ves las transferencias, lo del lugar, cada grupo y todos los meses. Para volver a lo de antes, "Volver al de siempre".',
+      demo: '<div class="dos"><div class="btn sec" style="font-size:15px">Transferencias</div><div class="btn sec" style="font-size:15px">Por grupo</div></div>' },
     { t: 'Listo', p: 'Si te perdés, tocá "Ayuda" arriba en Grupos y vuelve este tutorial. Y si algo no anda, avisale a Ariel.',
       demo: '' }
   ];
+  function pasos() { return TUTO.filter(function (x) { return !x.m || x.m === (beta ? 'beta' : 'clasico'); }); }
   function vTutorial() {
-    var i = S.tuto, s = TUTO[i], nov = S.tutoNovedad, ultimo = nov ? nov.indexOf(i) === nov.length - 1 : i === TUTO.length - 1;
+    var T = pasos(), i = S.tuto, s = T[i], nov = S.tutoNovedad, ultimo = nov ? nov.indexOf(i) === nov.length - 1 : i === T.length - 1;
     return '<div class="tuto-fondo"><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="tuto-t">' +
-      '<div class="tuto-pasos" aria-hidden="true">' + TUTO.map(function (_, k) { return '<span' + (k === i ? ' class="on"' : '') + '></span>'; }).join('') + '</div>' +
+      '<div class="tuto-pasos" aria-hidden="true">' + T.map(function (_, k) { return '<span' + (k === i ? ' class="on"' : '') + '></span>'; }).join('') + '</div>' +
       (S.tutoNovedad ? '<span class="chip fuerte" style="align-self:flex-start">Nuevo en la app</span>' : '') +
       (s.arriba ? '<div style="display:flex;justify-content:center">' + logo('grande') + '</div>' : '') +
       '<h2 id="tuto-t">' + esc(s.t) + '</h2><p>' + esc(s.p) + '</p>' +
       (s.demo ? '<div class="demo" aria-hidden="true">' + s.demo + '</div>' : '') +
       '<div class="dos">' + (i > 0 && !S.tutoNovedad ? '<button class="btn sec" data-a="tutoAnt">Atrás</button>' : (S.tutoNovedad ? '<button class="btn sec" data-a="tutoAbrir">Ver todo</button>' : '<button class="btn sec" data-a="tutoCerrar">Saltar</button>')) +
       '<button class="btn" id="tuto-sig" data-a="' + (ultimo ? 'tutoCerrar' : 'tutoSig') + '">' + (nov ? (ultimo ? 'Entendido' : 'Siguiente') : (ultimo ? 'Empezar' : 'Siguiente')) + '</button></div>' +
-      '<p class="chico muted" style="text-align:center;font-size:14px">' + (nov ? (nov.length > 1 ? 'Novedad ' + (nov.indexOf(i) + 1) + ' de ' + nov.length : '') : 'Paso ' + (i + 1) + ' de ' + TUTO.length) + '</p>' + '</div></div>';
+      '<p class="chico muted" style="text-align:center;font-size:14px">' + (nov ? (nov.length > 1 ? 'Novedad ' + (nov.indexOf(i) + 1) + ' de ' + nov.length : '') : 'Paso ' + (i + 1) + ' de ' + T.length) + '</p>' + '</div></div>';
   }
 
   // ---------- Render ----------
@@ -1501,6 +1558,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     var foco = document.activeElement && document.activeElement.id;
     var pos = foco && document.activeElement.selectionStart;
     var h;
+    S.vista = desvio(S.vista);
     if (S.vista === 'conectar' || !cfg) h = vConectar();
     else if (!D) h = '<header><h1>Tai Chi</h1>' + (S.error ? '' : '<p class="sub">Cargando…</p>') + sync() + '</header>';
     else {
@@ -1508,11 +1566,11 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         var visto = tutoVersion();
         if (!visto) { S.tutoAuto = true; S.tuto = 0; }
         else if (visto < TUTO_VER) {
-          var nuevos = []; TUTO.forEach(function (x, k) { if (x.v > visto) nuevos.push(k); });
+          var nuevos = []; pasos().forEach(function (x, k) { if (x.v > visto) nuevos.push(k); });
           if (nuevos.length) { S.tutoAuto = true; S.tuto = nuevos[0]; S.tutoNovedad = nuevos; } else marcarTutoVisto();
         }
       }
-      h = ({ hoy: vHoy, lista: vLista, cobro: vCobro, alumnos: vAlumnos, ficha: vFicha, editar: vEditar, panel: vPanel, grupos: vHoy, grupoEdit: vGrupoEdit, grupoCerrar: vGrupoCerrar, asist: vAsist, parte: vParte, meses: vMeses, transf: vTransf })[S.vista]() + barra();
+      h = ({ hoy: vHoy, lista: vLista, cobro: vCobro, alumnos: vAlumnos, ficha: vFicha, editar: vEditar, panel: vPanel, grupos: vHoy, grupoEdit: vGrupoEdit, grupoCerrar: vGrupoCerrar, asist: vAsist, parte: vParte, meses: vMeses, transf: vTransf, plata: vPlata, porGrupo: vPorGrupo })[S.vista]() + barra();
       if (S.presDia && S.tuto == null) { h += vPresentes(); foco = 'pres-volver'; pos = null; }
       // Sin foco forzado: con letra grande bajaría hasta "Volver" y no se vería el nombre.
       if (S.hoja && S.tuto == null) h += vHojaPago();
@@ -1520,7 +1578,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     }
     // Para la compu: qué pantalla es (y si es de las anchas, con listas en columnas).
     var cl = (S.vista === 'conectar' || !cfg) ? 'conectar' : !D ? 'cargando' : (S.vista === 'cobro' && S.pago) ? 'pago' : S.vista;
-    app.className = 'v-' + cl + ({ hoy: 1, grupos: 1, lista: 1, alumnos: 1, cobro: 1, panel: 1, asist: 1 }[cl] ? ' ancho' : '');
+    app.className = 'v-' + cl + ({ hoy: 1, grupos: 1, lista: 1, alumnos: 1, cobro: 1, panel: 1, asist: 1, plata: 1, porGrupo: 1 }[cl] ? ' ancho' : '');
     app.innerHTML = h;
     if (foco) {
       var el = document.getElementById(foco);
@@ -1544,7 +1602,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     if (v !== 'ficha' && v !== 'editar') S.borrarId = null;
     if (v !== 'lista') S.anotar = null;
     if (v === 'cobro') S.pago = null;
-    if (v === 'alumnos' || v === 'cobro') S.buscar = '';
+    if (v === 'alumnos' || v === 'cobro' || v === 'plata') S.buscar = '';
+    if (v === 'plata') S.pago = null;
     if (S.recupAbierto) { S.recupAbierto = false; S.buscar = ''; }
     S.presDia = null; S.hoja = null; S.mas = false;
     S.vista = v;
@@ -1625,6 +1684,18 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
 
   // ---------- Acciones ----------
   var A = {
+    beta: function (d) {
+      beta = d.on === '1';
+      try { localStorage.setItem(BETA_LS, beta ? '1' : '0'); } catch (e) {}
+      S.mesPanel = S.mesCobro = mesDe(hoy());
+      // La primera vez que se prende, se explican las novedades de la beta.
+      var visto = false; try { visto = localStorage.getItem('taichi_beta_visto') === '1'; localStorage.setItem('taichi_beta_visto', '1'); } catch (e) {}
+      if (beta && !visto) {
+        var nuevos = []; pasos().forEach(function (x, k) { if (x.m === 'beta') nuevos.push(k); });
+        S.tuto = nuevos[0]; S.tutoNovedad = nuevos;
+      }
+      ir(beta ? 'plata' : 'panel');
+    },
     mas: function () { S.mas = !S.mas; render(); },
     hoja: function (d) { abrirHoja(d.id, d.mes || mesDe(hoy())); },
     hojaMes: function (d) { abrirHoja(S.hoja.aid, d.m); },
@@ -1740,7 +1811,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     },
     tutoSig: function () {
       var nov = S.tutoNovedad;
-      S.tuto = nov ? nov[Math.min(nov.length - 1, nov.indexOf(S.tuto) + 1)] : Math.min(TUTO.length - 1, S.tuto + 1); render();
+      S.tuto = nov ? nov[Math.min(nov.length - 1, nov.indexOf(S.tuto) + 1)] : Math.min(pasos().length - 1, S.tuto + 1); render();
     },
     tutoAnt: function () { S.tuto = Math.max(0, S.tuto - 1); render(); },
     tutoCerrar: function () { S.tuto = null; S.tutoNovedad = false; marcarTutoVisto(); render(); },
@@ -1751,10 +1822,11 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       if (d.barra && d.v === 'hoy') S.fecha = hoy();
       if (d.barra && d.v === 'cobro') S.mesCobro = mesDe(hoy());
       if (d.barra && d.v === 'panel') S.mesPanel = mesDe(hoy());
+      if (d.barra && d.v === 'plata') S.mesPanel = S.mesCobro = mesDe(hoy());
       ir(d.v);
     },
     rechazoVisto: function (d) { rechazos.splice(Number(d.i), 1); guardarRechazos(); render(); },
-    mesCobro: function (d) { S.mesCobro = sumarMes(S.mesCobro, Number(d.n)); render(); },
+    mesCobro: function (d) { S.mesCobro = sumarMes(S.mesCobro, Number(d.n)); if (beta) S.mesPanel = S.mesCobro; render(); asegurarMes(); },
     mesCobroHoy: function () { S.mesCobro = mesDe(hoy()); render(); },
     verDeben: function () { S.mesCobro = S.mesPanel; S.buscar = ''; S.pago = null; S.vista = 'cobro'; window.scrollTo(0, 0); render(); },
     cerrarVale: function (d) { S.gedit.vale = d.vale; render(); },
@@ -1771,8 +1843,8 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     presCerrar: function () { S.presDia = null; render(); },
     verParte: function (d) { S.parte = d.s; ir('parte'); },
     verAsist: function (d) { S.asistGrupo = d.g; S.volverAsist = S.vista; if (d.mes) S.mesPanel = d.mes; ir('asist'); },
-    mesPanel: function (d) { var m = mesVecino(S.mesPanel, Number(d.n)); if (!m) return; S.mesPanel = m; render(); asegurarMes(); },
-    verMes: function (d) { S.mesPanel = d.m; ir('panel'); },
+    mesPanel: function (d) { var m = mesVecino(S.mesPanel, Number(d.n)); if (!m) return; S.mesPanel = m; if (beta) S.mesCobro = m; render(); asegurarMes(); },
+    verMes: function (d) { S.mesPanel = d.m; if (beta) S.mesCobro = d.m; ir('panel'); },
     lista: function (d) {
       S.grupo = d.g;
       // Un taller abre en su fecha: la próxima (o hoy) si falta, si no la última.
