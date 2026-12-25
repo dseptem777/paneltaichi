@@ -135,14 +135,14 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
 .pregunta .opcion small { display: block; font-size: 14px; font-weight: 500; color: var(--muted); }
 .estado-sync.mal { color: var(--debe); font-weight: 600; }
 /* Lista compacta (25/12): que entren muchos más nombres por pantalla. */
-#app.compacta.v-lista header { padding: 8px 12px 4px; }
-#app.compacta.v-lista main { padding: 4px 12px 20px; gap: 10px; }
-#app.compacta.v-lista h1 { font-size: 24px; }
-#app.compacta.v-lista .lista { gap: 6px; }
-#app.compacta .alumno.conTilde { padding: 4px 6px 4px 12px; min-height: 0; column-gap: 6px; }
-#app.compacta .alumno.conTilde .nom { padding: 2px 0; }
-#app.compacta .marcas { gap: 4px; }
-#app.compacta .marcas .tilde { width: 46px; height: 46px; }
+#app.beta.v-lista header { padding: 8px 12px 4px; }
+#app.beta.v-lista main { padding: 4px 12px 20px; gap: 10px; }
+#app.beta.v-lista h1 { font-size: 24px; }
+#app.beta.v-lista .lista { gap: 6px; }
+#app.beta .alumno.conTilde { padding: 4px 6px 4px 12px; min-height: 0; column-gap: 6px; }
+#app.beta .alumno.conTilde .nom { padding: 2px 0; }
+#app.beta .marcas { gap: 4px; }
+#app.beta .marcas .tilde { width: 46px; height: 46px; }
 .fecha-nav { display: flex; align-items: center; gap: 8px; }
 .fecha-nav b { flex: 1; text-align: center; font-size: 16px; }
 .fecha-nav button { width: 46px; min-height: 44px; padding: 0; flex-shrink: 0; font-size: 20px; }
@@ -647,7 +647,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     if (S.cargando && !D) return '<p class="sub">Cargando…</p>';
     var n = cola.length, cuantos = n + (n === 1 ? ' cambio guardado' : ' cambios guardados') + ' en el celular';
     // En Grupos y en la lista no se muestran "Enviando…" ni "Actualizado" (corrían la lista al tildar); lo naranja sí.
-    var callado = S.vista === 'hoy' || S.vista === 'grupos' || S.vista === 'lista';
+    var callado = beta && (S.vista === 'hoy' || S.vista === 'grupos' || S.vista === 'lista');
     if (S.claveMal) return '<button class="estado-sync mal" data-a="ir" data-v="conectar">La clave no anda' + (n ? ': hay ' + cuantos + ', esperando' : '') + '. Tocá acá para volver a conectar.</button>';
     if (n && S.errorCola && !S.sinSenal) return '<button class="estado-sync mal" data-a="recargar">' + cuantos + '. La planilla no contestó: se vuelve a probar sola.</button>';
     // "Enviando…" en gris: es lo normal después de cada tilde, no un problema.
@@ -686,7 +686,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       '<span class="txt"><b style="font-size:20px;font-weight:700">' + esc(g.hora) + ' · ' + esc(g.sede) + '</b>' +
       '<span class="muted chico">' + esc(esTaller(g) ? 'Taller · ' + fechasTxt(g) : diasLargos(g.dias)) + '</span>' +
       '<span class="muted chico">' + al.length + (esTaller(g) ? (al.length === 1 ? ' anotado' : ' anotados') : (al.length === 1 ? ' alumno' : ' alumnos')) + (n ? ' · ' + n + (n === 1 ? ' presente' : ' presentes') : '') + '</span>' +
-      (!listo ? '<span class="chip">Cargando…</span>' : deHoy ? chip : '<span class="chip">Ver grupo</span>') + '</span></button>' +
+      (!listo ? '<span class="chip">Cargando…</span>' : deHoy ? (beta ? chip : n ? '<span class="chip">Lista hecha</span>' : '<span class="chip fuerte">Pasar lista</span>') : '<span class="chip">Ver grupo</span>') + '</span></button>' +
       '<button data-a="grupoEditar" data-g="' + esc(g.id) + '" aria-label="Editar ' + esc(g.nombre) + '" title="Editar" style="flex-shrink:0;width:48px;border:0;border-left:1px solid var(--line);background:#F2F8F4;color:var(--verde-texto);cursor:pointer;display:flex;align-items:center;justify-content:center">' +
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button></div>';
   }
@@ -697,6 +697,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     var h = '<header><div class="fila"><p class="sub">' + esc(fechaLarga(f)) + '</p>' +
       '<div class="dianav"><button class="ayuda" data-a="tutoAbrir">Ayuda</button><button data-a="dia" data-n="-1" aria-label="Día anterior">‹</button><button data-a="dia" data-n="1" aria-label="Día siguiente">›</button></div></div>' +
       '<div style="display:flex;align-items:center;gap:12px">' + logo() + '<h1>Grupos</h1></div>' + sync() + '</header><main>';
+    if (!beta) h += '<button class="btn" data-a="grupoNuevo">+ Nueva clase</button>';
     if (!esHoy) h += '<button class="btn sec" data-a="hoyBtn">Volver a hoy</button>';
     if (clases.length) {
       h += '<section style="display:flex;flex-direction:column;gap:12px"><h2>' + (esHoy ? 'Clases de hoy' : 'Clases del ' + esc(fechaCorta(f))) + '</h2>' +
@@ -712,7 +713,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         pasados.map(function (g) { return tarjetaGrupo(g, f, false); }).join('') + '</section>';
     }
     if (!abiertos().length) h += '<p class="vacio">Todavía no hay grupos.</p>';
-    h += '<button class="btn" data-a="grupoNuevo">+ Nueva clase</button>';
+    if (beta) h += '<button class="btn" data-a="grupoNuevo">+ Nueva clase</button>';
     var cerrados = D.grupos.filter(function (g) { return g.activo === false; }).sort(porHora);
     if (cerrados.length) {
       h += '<section style="display:flex;flex-direction:column;gap:12px"><h2>Grupos cerrados</h2><p class="sub chico" style="margin:0">Tocá uno para volver a abrirlo.</p>' +
@@ -785,45 +786,51 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     // presentes en un día que no hubo clase.
     var sinClase = !futuro && !tieneClase(g, f), bloq = futuro || sinClase;
     var nomDia = NOMBRE_DIA[deIso(f).getDay()].toLowerCase(), tal = esTaller(g);
-    var h = '<header><div class="fila" style="flex-wrap:nowrap"><button class="volver" data-a="ir" data-v="hoy">‹ Grupos</button>' +
-      (compacta ? '<button class="volver" data-a="mas" aria-expanded="' + !!S.mas + '">Más</button>' : '') + '</div>' +
+    var botones = '<div class="dos"><button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="verAsist" data-g="' + esc(g.id) + '" data-mes="' + mes + '">Ver asistencias</button>' +
+      '<button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="grupoEditar" data-g="' + esc(g.id) + '">' + (tal ? 'Editar taller' : 'Editar grupo') + '</button></div>';
+    var h = '<header>' + (beta ? '<div class="fila" style="flex-wrap:nowrap"><button class="volver" data-a="ir" data-v="hoy">‹ Grupos</button><button class="volver" data-a="mas" aria-expanded="' + !!S.mas + '">Más</button></div>' +
       // "Ver asistencias" y "Editar grupo" siguen arriba (pedido de Héctor, 4/11), adentro de "Más".
-      (S.mas || !compacta ? '<div class="dos"><button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="verAsist" data-g="' + esc(g.id) + '" data-mes="' + mes + '">Ver asistencias</button>' +
-      '<button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="grupoEditar" data-g="' + esc(g.id) + '">' + (tal ? 'Editar taller' : 'Editar grupo') + '</button></div>' : '') +
+      (S.mas ? botones : '') : '<button class="volver" data-a="ir" data-v="hoy">‹ Grupos</button>') +
       '<h1>' + esc(g.hora) + ' · ' + esc(g.sede) + '</h1>' +
+      (beta ?
       '<div class="fecha-nav"><button class="btn sec" data-a="claseOtra" data-n="-1" aria-label="Clase anterior">‹</button>' +
       '<b>' + (f === hoy() ? 'Hoy, ' : '') + esc(fechaLarga(f)) + '</b>' +
-      '<button class="btn sec" data-a="claseOtra" data-n="1" aria-label="Próxima clase"' + (sinProx ? ' disabled' : '') + '>›</button></div>' +
+      '<button class="btn sec" data-a="claseOtra" data-n="1" aria-label="Próxima clase"' + (sinProx ? ' disabled' : '') + '>›</button></div>' :
+      '<div class="fila" style="gap:8px"><button class="btn sec" style="min-height:44px;flex:1;font-size:15px;padding:0 8px" data-a="claseOtra" data-n="-1">‹ Anterior</button>' +
+      '<button class="btn sec" style="min-height:44px;flex:1;font-size:15px;padding:0 8px" data-a="claseOtra" data-n="1"' + (sinProx ? ' disabled' : '') + '>Próxima ›</button></div>' +
+      '<p class="sub" style="margin:0;font-weight:700;color:var(--ink)">' + (f === hoy() ? 'Hoy, ' : '') + esc(fechaLarga(f)) + '</p>') +
       (futuro ? '<p class="franja">Esta clase todavía no llegó: la lista se pasa ese día. Si alguien avisó que falta, tocá su ✗.</p>' :
-        sinClase && tal ? '<p class="franja">El taller no es ' + (f === hoy() ? 'hoy' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ': es ' + esc(fechasTxt(g)) + '. Usá las flechas ‹ › para ir a su fecha.</p>' :
-        sinClase ? '<p class="franja">Este grupo no tiene clase ' + (f === hoy() ? 'hoy (' + esc(nomDia) + ')' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ', así que no se puede pasar lista. ¿Tocaste el grupo que querías? Para ver su última clase, tocá la flecha ‹.</p>' :
+        sinClase && tal ? '<p class="franja">El taller no es ' + (f === hoy() ? 'hoy' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ': es ' + esc(fechasTxt(g)) + '. ' + (beta ? 'Usá las flechas ‹ ›' : 'Usá "‹ Anterior" o "Próxima ›"') + ' para ir a su fecha.</p>' :
+        sinClase ? '<p class="franja">Este grupo no tiene clase ' + (f === hoy() ? 'hoy (' + esc(nomDia) + ')' : 'el ' + esc(nomDia) + ' ' + esc(fechaCorta(f))) + ', así que no se puede pasar lista. ¿Tocaste el grupo que querías? Para ver su última clase, tocá ' + (beta ? 'la flecha ‹' : '"‹ Anterior"') + '.</p>' :
         (f !== hoy() ? '<p class="franja">Estás viendo una clase pasada, no la de hoy.</p>' : '')) +
-      '<div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:4px 12px">' +
+      (beta ? '<div class="fila" style="flex-wrap:wrap;justify-content:flex-start;gap:4px 12px">' : '<div class="fila">') +
       // Pedido de Héctor (5/11): ver de un vistazo solo los nombres de los que vinieron.
-      (listo && !futuro ? '<button class="btn sec" style="min-height:44px;font-size:15px;padding:0 12px" data-a="verPresentes" data-g="' + esc(g.id) + '" data-f="' + f + '">' + (f === hoy() ? 'Presentes hoy' : 'Presentes del ' + esc(fechaCorta(f))) + ' (' + n + ')</button>' : '') +
+      (beta && listo && !futuro ? '<button class="btn sec" style="min-height:44px;font-size:15px;padding:0 12px" data-a="verPresentes" data-g="' + esc(g.id) + '" data-f="' + f + '">' + (f === hoy() ? 'Presentes hoy' : 'Presentes del ' + esc(fechaCorta(f))) + ' (' + n + ')</button>' : '') +
       '<p class="sub">' + (tal ? 'Taller · ' : '') + al.length + (tal ? (al.length === 1 ? ' anotado' : ' anotados') : (al.length === 1 ? ' alumno' : ' alumnos')) + '</p>' + (listo ? '<p class="sub ok" style="font-weight:700">' + n + (n === 1 ? ' presente' : ' presentes') + (nr ? ' (' + nr + (tal ? ' de otros grupos' : ' recupera' + (nr === 1 ? '' : 'n')) + ')' : '') + '</p>' : '') +
       (listo && na ? '<p class="sub mal" style="font-weight:700">' + na + (na === 1 ? ' ausente' : ' ausentes') + '</p>' : '') +
       (listo && !bloq && sm ? '<p class="sub" style="font-weight:700">' + sm + ' sin marcar</p>' : '') + '</div>' + sync() + '</header><main>';
     // Las asistencias de ese mes todavía no bajaron: nada de "0 presentes" ni tildes (antes se podía tildar con datos de otro mes).
     if (!listo) return h + avisoMes() + '</main>';
-    // En la lista de antes va al pie, para que arriba quede como siempre.
-    var btnVoz = !bloq && al.length ? '<button class="btn" style="min-height:44px;font-size:15px" data-a="vozAbrir">Decir los nombres</button>' : '';
-    if (compacta) h += btnVoz;
-    h += '<ul class="lista">';
+    if (beta) h += (!bloq && al.length ? '<button class="btn" style="min-height:44px;font-size:15px" data-a="vozAbrir">Decir los nombres</button>' : '') + '<ul class="lista">';
+    else
+      h +=
+      // Pedido de Héctor (5/11): ver de un vistazo solo los nombres de los que vinieron.
+      (futuro ? '' : '<button class="btn sec" style="min-height:48px;font-size:16px;padding:0 8px" data-a="verPresentes" data-g="' + esc(g.id) + '" data-f="' + f + '">' + (f === hoy() ? 'Presentes hoy' : 'Presentes del ' + esc(fechaCorta(f))) + ' (' + n + ')</button>') +
+      // Arriba de la lista (pedido de Héctor): con grupos largos no hay que bajar hasta el final.
+      '<div class="dos"><button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="verAsist" data-g="' + esc(g.id) + '" data-mes="' + mes + '">Ver asistencias</button>' +
+      '<button class="btn sec" style="min-height:44px;font-size:15px;padding:0 8px" data-a="grupoEditar" data-g="' + esc(g.id) + '">' + (tal ? 'Editar taller' : 'Editar grupo') + '</button></div><ul class="lista">';
     if (!al.length) h += '<li class="vacio">' + (tal ? 'Todavía no hay nadie anotado.' : 'Este grupo no tiene alumnos.') + '</li>';
     al.forEach(function (a) {
       var on = !!pr[a.id], au = !on && !!aus[a.id], e = tal ? estadoTaller(a, g) : estadoPago(a, mes);
       // En un grupo, tocar el nombre abre el cobro del mes de la clase que se mira; en un taller, la ficha.
-      var txt = compacta && !tal && e.debe ? (pagado(a.id, mes) > 0 ? e.txt : 'Debe ' + plata(valoresEn(a, mes).cuota)) + '\u00a0›' : e.txt;
-      h += '<li class="alumno conTilde"><button class="nom" data-a="' + (tal || !compacta ? 'ficha' : 'hoja') + '" data-id="' + esc(a.id) + '" data-mes="' + mes + '"><b>' + esc(a.nombre) + '</b><span class="estado ' + e.cls + '">' + esc(txt) + '</span></button>' +
+      var txt = beta && !tal && e.debe ? (pagado(a.id, mes) > 0 ? e.txt : 'Debe ' + plata(valoresEn(a, mes).cuota)) + '\u00a0›' : e.txt;
+      h += '<li class="alumno conTilde"><button class="nom" data-a="' + (tal || !beta ? 'ficha' : 'hoja') + '" data-id="' + esc(a.id) + '" data-mes="' + mes + '"><b>' + esc(a.nombre) + '</b><span class="estado ' + e.cls + '">' + esc(txt) + '</span></button>' +
         (tal && e.debe ? botonCobrarTaller(a, g) : '') +
-        (!compacta && !tal && e.debe ? '<button class="chip debe cobrar" style="border:0;cursor:pointer;min-height:44px;padding:0 16px" data-a="hoja" data-id="' + esc(a.id) + '" data-mes="' + mes + '">Cobrar ' + MESES[Number(mes.slice(5)) - 1] + '</button>' : '') +
+        (!beta && !tal && e.debe ? '<button class="chip debe cobrar" style="border:0;cursor:pointer;min-height:44px;padding:0 16px" data-a="cobrar" data-id="' + esc(a.id) + '" data-mes="' + mes + '">Cobrar ' + MESES[Number(mes.slice(5)) - 1] + '</button>' : '') +
         '<div class="marcas">' + marca('p', a, on, futuro || (sinClase && !on)) + marca('a', a, au, !tieneClase(g, f) && !au) + '</div></li>';
     });
     h += '</ul>';
-    if (!bloq && n && sm) h += '<button class="btn sec" data-a="resto">' + (sm === 1 ? 'El que queda faltó' : 'Los ' + sm + ' que quedan faltaron') + '</button>';
-    if (!compacta) h += btnVoz;
-    if (al.length) h += '<button class="btn sec" data-a="compacta">' + (compacta ? 'Ver la lista de antes' : 'Ver la lista compacta') + '</button>';
+    if (beta && !bloq && n && sm) h += '<button class="btn sec" data-a="resto">' + (sm === 1 ? 'El que queda faltó' : 'Los ' + sm + ' que quedan faltaron') + '</button>';
     // Alumnos de otro grupo que vienen a recuperar: el presente queda en esta clase y esta fecha, sin cambiarlos de grupo.
     if (rec.length) {
       h += '<h2>' + (tal ? 'De otros grupos' : 'Recuperan') + '</h2><ul class="lista">';
@@ -937,7 +944,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     lista.forEach(function (x) {
       // Lo que se debe de un taller va marcado con el taller y cobra el taller.
       var g = x.taller || grupo(valoresEn(x.a, mes).grupo), e = x.taller ? estadoTaller(x.a, x.taller) : estadoPago(x.a, mes);
-      var accion = x.taller ? 'cobrarTaller' : (esTaller(grupo(x.a.grupo)) || esTaller(g)) ? 'cobrar' : 'hoja';
+      var accion = x.taller ? 'cobrarTaller' : (!beta || esTaller(grupo(x.a.grupo)) || esTaller(g)) ? 'cobrar' : 'hoja';
       h += '<li class="alumno"><button class="nom" data-a="' + accion + '" data-id="' + esc(x.a.id) + '" data-mes="' + esc(mes) + '"' + (x.taller ? ' data-g="' + esc(x.taller.id) + '"' : '') + '><b>' + esc(x.a.nombre) + '</b><span class="chico muted">' + esc(g ? (esTaller(g) ? 'Taller ' + g.sede + ' · ' + fechasTxt(g) : g.nombre) : '') + '</span><span class="estado ' + e.cls + '">' + esc(e.txt) + '</span></button></li>';
     });
     return h + '</ul></main>';
@@ -1117,6 +1124,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       (D.planilla ? '<a class="btn sec" href="' + esc(D.planilla) + '" target="_blank" rel="noopener">Abrir la planilla</a>' : '') +
       '<button class="btn sec" data-a="tutoAbrir">Ver el tutorial</button>' +
       '<button class="btn sec" data-a="ir" data-v="conectar">Cambiar conexión</button>' +
+      '<button class="btn sec" data-a="beta">' + (beta ? 'Volver a la versión de siempre' : 'Probar la versión nueva (beta)') + '</button>' +
       '<p class="muted chico" style="text-align:center;margin:12px 0 0">Hecho por <a href="https://am-digital.com.ar" target="_blank" rel="noopener" style="font-weight:700">AM Digital</a>, de complejo a simple</p>' +
       // Para saber qué versión tiene abierta Héctor cuando avisa de un problema.
       '<p class="muted chico" style="text-align:center;margin:0">Versión ' + VERSION + '</p></main>';
@@ -1344,10 +1352,10 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   }
   // Cobro nuevo: queda anotado en el celular y se manda (ahora o cuando haya señal). El id evita duplicados.
   function mandarPago(envio) {
-    var nom = alumno(envio.alumno) ? alumno(envio.alumno).nombre : '', deshacer = function () { quitarPago(envio.id); };
+    var nom = alumno(envio.alumno) ? alumno(envio.alumno).nombre : '', deshacer = beta ? function () { quitarPago(envio.id); } : null;
     if (!D.pagos.some(function (x) { return x.id === envio.id; })) D.pagos.push(Object.assign({}, envio));
     render();
-    toast('Anotado: ' + plata(envio.monto) + ' de ' + nom + ' (' + envio.medio + ')', false, deshacer);
+    if (beta) toast('Anotado: ' + plata(envio.monto) + ' de ' + nom + ' (' + envio.medio + ')', false, deshacer);
     encolar('pagar', { p: envio }).then(function () {
       var pendiente = cola.some(function (x) { return x.accion === 'pagar' && x.datos.p.id === envio.id; });
       if (!D.pagos.some(function (x) { return x.id === envio.id; })) return; // deshecho, o la planilla lo rechazó (queda el aviso arriba)
@@ -1527,7 +1535,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
   // Se muestra solo la primera vez que hay datos; después se abre con "Ayuda" (Grupos) o "Ver el tutorial" (Panel).
   // Se guarda la versión del tutorial que ya se vio. Si sale un paso nuevo (v mayor), al abrir la app
   // se muestra solo ese paso como novedad, sin repetir todo.
-  var TUTO_LS = 'taichi_tutorial_visto', TUTO_VER = 20;
+  var TUTO_LS = 'taichi_tutorial_visto', TUTO_VER = 19;
   var VERSION = '2026-12-25';
   function tutoVersion() { try { var v = localStorage.getItem(TUTO_LS); return v == null ? 0 : (Number(v) || 0); } catch (e) { return TUTO_VER; } }
   function marcarTutoVisto() { try { localStorage.setItem(TUTO_LS, String(TUTO_VER)); } catch (e) {} }
@@ -1549,21 +1557,17 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     { t: 'Marcar quién vino', p: 'Tocá el cuadradito al lado de cada alumno que vino: se pone verde. Si te equivocaste, tocalo otra vez y se borra.',
       demo: '<div class="alumno"><span class="nom"><b>Maria Pia</b><span class="estado ok">Pagó noviembre</span></span><span class="tilde" aria-pressed="true">' + IC.tilde + '</span></div>' +
         '<div class="alumno"><span class="nom"><b>Gustavo</b><span class="estado mal">Debe noviembre</span></span><span class="tilde" aria-pressed="false">' + IC.tilde + '</span></div>' },
-    { v: 19, t: 'Presente o ausente', p: 'Al lado de cada alumno hay dos botones: ✓ si vino y ✗ si faltó. Arriba te dice cuántos quedan sin marcar. Si alguien te avisa que va a faltar, entrá a su grupo, tocá la flecha › hasta esa clase y tocale la ✗: ese día ya aparece como ausente. Para borrar una marca, tocala otra vez.',
+    { v: 19, t: 'Presente o ausente', p: 'Al lado de cada alumno hay dos botones: ✓ si vino y ✗ si faltó. Arriba te dice cuántos quedan sin marcar. Si alguien te avisa que va a faltar, entrá a su grupo, tocá "Próxima ›" hasta esa clase y tocale la ✗: ese día ya aparece como ausente. Para borrar una marca, tocala otra vez.',
       demo: '<div class="alumno"><span class="nom"><b>Maria Pia</b></span><span class="marcas"><span class="tilde" aria-pressed="true">' + IC.tilde + '</span><span class="tilde aus" aria-pressed="false">' + IC.cruz + '</span></span></div>' +
         '<div class="alumno"><span class="nom"><b>Gustavo</b><span class="muted chico">Avisó que falta</span></span><span class="marcas"><span class="tilde" aria-pressed="false">' + IC.tilde + '</span><span class="tilde aus" aria-pressed="true">' + IC.cruz + '</span></span></div>' },
-    { v: 20, t: 'Cobrar en un toque', p: 'Cuando alguien te paga, tocá su nombre y después "Efectivo" o "Transferencia": queda anotado lo que debe de ese mes. Si pagó otra cosa, tocá "Otro monto o mes". Si te equivocaste, tocá "Deshacer" en el cartel de abajo. Ahí también podés recordarle por WhatsApp.',
-      demo: '<div class="alumno" style="padding:10px 14px"><span class="nom" style="padding:0;min-height:0"><b>Gustavo</b><span class="estado mal">Debe $55.000 ›</span></span></div><div class="dos"><div class="btn" style="font-size:15px">Efectivo</div><div class="btn" style="font-size:15px">Transferencia</div></div>' },
-    { v: 20, t: 'Los que faltaron', p: 'Marcá con ✓ a los que vinieron y, abajo de la lista, tocá "Los que quedan faltaron": a todos los demás les pone la ✗ de una.',
-      demo: '<div class="btn sec" style="font-size:16px">Los 4 que quedan faltaron</div>' },
-    { v: 20, t: 'Decir los nombres', p: 'Adentro de un grupo, tocá "Decir los nombres", tocá el botón verde y decí quiénes vinieron. Te muestra a quién entendió; si hay dos con el mismo nombre, te pregunta. No se anota nada hasta que tocás "Confirmar". Si no escucha bien, escribí los nombres.',
-      demo: '<div class="opcion" style="padding:12px" aria-pressed="true">✓ Marta</div><div class="btn" style="font-size:16px">Confirmar 1 presente</div>' },
+    { t: 'Cobrar', p: 'Cuando alguien te paga, tocá "Cobrar" debajo de su nombre (o buscalo en Cobros). Cobra el mes de esa clase y el monto ya viene puesto. Elegí efectivo o transferencia y tocá "Guardar pago".',
+      demo: '<div class="alumno" style="flex-direction:column;align-items:flex-start;gap:4px;padding:10px 14px"><span class="nom" style="padding:0;min-height:0"><b>Gustavo</b><span class="estado mal">Debe noviembre · $55.000</span></span><span class="chip debe">Cobrar noviembre</span></div><div class="btn">Guardar pago</div>' },
     { v: 6, t: 'Corregir un cobro', p: 'Si te equivocaste en un cobro, andá a la ficha del alumno (tocá su nombre). En "Pagos" tocá "Editar" para cambiar el monto, la forma de pago o el mes. Si el pago no corresponde, tocá "Borrar": te pregunta si estás seguro, y para borrarlo tocás "Sí, borrar" (a la izquierda).',
       demo: '<div class="fila"><span>Noviembre 2026<br><span class="muted chico">2/11 · efectivo</span></span><b class="ok">$55.000</b></div>' +
         '<div style="display:flex;justify-content:flex-end;gap:8px"><span class="chip" style="padding:8px 14px">Editar</span><span class="chip" style="padding:8px 14px;background:var(--pista);color:var(--muted)">Borrar</span></div>' },
     { v: 8, t: 'Alumnos y Panel', p: 'En Alumnos podés buscar a alguien, ver sus pagos, cambiarle la cuota, agregar alumnos nuevos o darlos de baja. Para ver a los que se fueron, tocá "De baja" arriba de la lista. En la ficha de cada alumno, "Registrar pago" y "WhatsApp" están arriba de todo. En Panel ves cuánto cobraste en el mes y cómo va cada grupo.',
       demo: '<div class="filtros"><span class="chip fuerte" style="padding:8px 14px">Activos</span><span class="chip" style="padding:8px 14px">De baja</span></div>' },
-    { v: 20, t: 'Ver quién vino a cada grupo', p: 'Entrá a un grupo, tocá "Más" (arriba a la derecha) y después "Ver asistencias". Ahí está también "Editar grupo". Ahí ves cuántas veces vino cada alumno en el mes y qué días, quién no vino, y quiénes ya no están en el grupo. Con las flechas ‹ › cambiás de mes.',
+    { v: 7, t: 'Ver quién vino a cada grupo', p: 'Entrá a un grupo y tocá "Ver asistencias": ahora está arriba, antes de la lista, al lado de "Editar grupo". También está en cada grupo del Panel. Ahí ves cuántas veces vino cada alumno en el mes y qué días, quién no vino, y quiénes ya no están en el grupo. Con las flechas ‹ › cambiás de mes.',
       demo: '<div class="btn sec" style="min-height:44px;font-size:16px">Ver asistencias</div>' +
         '<div class="alumno" style="padding-right:14px"><span class="nom"><b>Maria Pia</b><span class="estado ok">Vino a 3 de 4 clases</span><span class="muted chico">2/11 · 4/11 · 6/11</span></span></div>' +
         '<div class="alumno" style="padding-right:14px"><span class="nom"><b>Gustavo</b><span class="estado mal">No vino este mes</span></span></div>' },
@@ -1572,10 +1576,10 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         '<div class="alumno"><span class="nom"><b>Gustavo</b><span class="muted chico">Recupera · es de 9:00 · Bonzi</span></span><span class="tilde" aria-pressed="true">' + IC.tilde + '</span></div>' },
     { v: 11, t: 'Quién vino hoy', p: 'Adentro de un grupo, tocá "Presentes hoy" (arriba de la lista) y te muestra solo los nombres de los que vinieron. Tocá "Volver" para seguir pasando lista. En una clase pasada el botón dice la fecha. En "Ver asistencias" también podés tocar cada fecha para ver quién vino ese día, y arriba ves el promedio de presentes por clase.',
       demo: '<div class="btn sec" style="min-height:48px;font-size:16px">Presentes hoy (5)</div><ul class="pres-lista"><li>Beatriz</li><li>Julio</li><li>Marta</li></ul>' },
-    { v: 20, t: 'Clases nuevas y horarios', p: 'Todo lo de los grupos está en Grupos (abajo a la izquierda). Tocá un grupo para verlo y pasar lista, o el lápiz al costado para cambiarle los días o la hora, o cerrarlo. Para abrir una clase nueva, tocá "+ Nueva clase" abajo de los grupos.',
+    { v: 3, t: 'Clases nuevas y horarios', p: 'Todo lo de los grupos está en Grupos (abajo a la izquierda). Tocá un grupo para verlo y pasar lista, o el lápiz al costado para cambiarle los días o la hora, o cerrarlo. Para abrir una clase nueva, tocá "+ Nueva clase" arriba de todo.',
       demo: '<div class="btn" style="font-size:15px">+ Nueva clase</div>' + demoClase.replace('chip fuerte">Pasar lista', 'chip">Ver grupo') },
-    { v: 20, t: 'La clase anterior', p: 'Adentro de un grupo, tocá la flecha ‹ al lado de la fecha para ir a la clase anterior. Si te olvidaste de pasar lista o de sumar a alguien que vino a recuperar, hacelo ahí: queda con la fecha de ese día. La flecha › te vuelve hacia hoy y también va a clases que todavía no llegaron: ahí no se puede tildar antes, solo anotar quién avisó que falta. Las flechas saltan solo a los días del grupo; si no te lleva al día que buscás, revisá los días con el lápiz del grupo.',
-      demo: '<div class="fecha-nav"><span class="btn sec">‹</span><b>Lunes 2 de noviembre</b><span class="btn sec">›</span></div>' },
+    { v: 10, t: 'La clase anterior', p: 'Adentro de un grupo, tocá "‹ Anterior" para ir a la clase anterior. Si te olvidaste de pasar lista o de sumar a alguien que vino a recuperar, hacelo ahí: queda con la fecha de ese día. "Próxima ›" te vuelve hacia hoy y también va a clases que todavía no llegaron: ahí no se puede tildar antes, solo anotar quién avisó que falta. Las flechas saltan solo a los días del grupo; si no te lleva al día que buscás, revisá los días con el lápiz del grupo.',
+      demo: '<div class="dos"><span class="btn sec" style="min-height:44px;font-size:15px">‹ Anterior</span><span class="btn sec" style="min-height:44px;font-size:15px">Próxima ›</span></div><b style="font-size:16px">Lunes 2 de noviembre</b>' },
     { v: 6, t: 'Quién debe', p: 'La lista de quién debe está en Cobros. Con las flechas ‹ › de arriba ves los meses anteriores, y tocando a alguien le cobrás ese mes. Desde el Panel, el botón "Ver quién debe" te lleva ahí.',
       demo: '<div class="fila"><b>Octubre 2026</b><span style="display:flex;gap:4px"><span class="btn sec" style="min-height:40px;width:40px;padding:0">‹</span><span class="btn sec" style="min-height:40px;width:40px;padding:0">›</span></span></div>' +
         '<div class="alumno"><span class="nom"><b>Gustavo</b><span class="estado mal">Debe octubre · $55.000</span></span></div>' },
@@ -1595,27 +1599,56 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       demo: '<div style="display:flex;align-items:center;gap:12px;min-height:40px;color:var(--verde-texto)">' + IC.meses + '<span style="font-size:16px"><b>Reportes</b></span></div>' },
     { v: 6, t: 'Cambios a mitad de mes', p: 'Cuando le cambiás la cuota o el grupo a alguien, o lo das de baja, la app te pregunta desde qué mes vale. Si ya te pagó este mes con la cuota de antes, o si te debe este mes y se va, elegí el mes que viene.',
       demo: '<div class="opcion" style="text-align:left;padding:10px 14px">Desde este mes</div><div class="opcion" style="text-align:left;padding:10px 14px">Desde el mes que viene</div>' },
-    { v: 10, t: 'Grupos que hoy no tienen clase', p: 'Si entrás a un grupo que hoy no tiene clase (de los de abajo en Grupos), ves su lista pero no podés marcar presentes: arriba aparece un aviso en naranja. Así no quedan presentes en un día sin clase. Si querías otro grupo, volvé con "‹ Grupos". Para ver su última clase, tocá la flecha ‹.',
+    { v: 10, t: 'Grupos que hoy no tienen clase', p: 'Si entrás a un grupo que hoy no tiene clase (de los de abajo en Grupos), ves su lista pero no podés marcar presentes: arriba aparece un aviso en naranja. Así no quedan presentes en un día sin clase. Si querías otro grupo, volvé con "‹ Grupos". Para ver su última clase, tocá "‹ Anterior".',
       demo: '<p class="franja">Este grupo no tiene clase hoy (lunes), así que no se puede pasar lista.</p>' },
     { t: 'Listo', p: 'Si te perdés, tocá "Ayuda" arriba en Grupos y vuelve este tutorial. Y si algo no anda, avisale a Ariel.',
       demo: '' }
   ];
+  // Pasos que cambian con la beta prendida (n: se muestran al prenderla por primera vez).
+  var TUTO_BETA = {
+    'Cobrar': [
+      { n: 1, t: 'Cobrar en un toque', p: 'Cuando alguien te paga, tocá su nombre y después "Efectivo" o "Transferencia": queda anotado lo que debe de ese mes. Si pagó otra cosa, tocá "Otro monto o mes". Si te equivocaste, tocá "Deshacer" en el cartel de abajo. Ahí también podés recordarle por WhatsApp.',
+      demo: '<div class="alumno" style="padding:10px 14px"><span class="nom" style="padding:0;min-height:0"><b>Gustavo</b><span class="estado mal">Debe $55.000 ›</span></span></div><div class="dos"><div class="btn" style="font-size:15px">Efectivo</div><div class="btn" style="font-size:15px">Transferencia</div></div>' },
+      { n: 1, t: 'Los que faltaron', p: 'Marcá con ✓ a los que vinieron y, abajo de la lista, tocá "Los que quedan faltaron": a todos los demás les pone la ✗ de una.',
+      demo: '<div class="btn sec" style="font-size:16px">Los 4 que quedan faltaron</div>' },
+      { n: 1, t: 'Decir los nombres', p: 'Adentro de un grupo, tocá "Decir los nombres", tocá el botón verde y decí quiénes vinieron. Te muestra a quién entendió; si hay dos con el mismo nombre, te pregunta. No se anota nada hasta que tocás "Confirmar". Si no escucha bien, escribí los nombres.',
+      demo: '<div class="opcion" style="padding:12px" aria-pressed="true">✓ Marta</div><div class="btn" style="font-size:16px">Confirmar 1 presente</div>' }],
+    'Presente o ausente': [
+      { v: 19, t: 'Presente o ausente', p: 'Al lado de cada alumno hay dos botones: ✓ si vino y ✗ si faltó. Arriba te dice cuántos quedan sin marcar. Si alguien te avisa que va a faltar, entrá a su grupo, tocá la flecha › hasta esa clase y tocale la ✗: ese día ya aparece como ausente. Para borrar una marca, tocala otra vez.',
+      demo: '<div class="alumno"><span class="nom"><b>Maria Pia</b></span><span class="marcas"><span class="tilde" aria-pressed="true">' + IC.tilde + '</span><span class="tilde aus" aria-pressed="false">' + IC.cruz + '</span></span></div>' +
+        '<div class="alumno"><span class="nom"><b>Gustavo</b><span class="muted chico">Avisó que falta</span></span><span class="marcas"><span class="tilde" aria-pressed="false">' + IC.tilde + '</span><span class="tilde aus" aria-pressed="true">' + IC.cruz + '</span></span></div>' }],
+    'Ver quién vino a cada grupo': [
+      { v: 7, n: 1, t: 'Ver quién vino a cada grupo', p: 'Entrá a un grupo, tocá "Más" (arriba a la derecha) y después "Ver asistencias". Ahí está también "Editar grupo". Ahí ves cuántas veces vino cada alumno en el mes y qué días, quién no vino, y quiénes ya no están en el grupo. Con las flechas ‹ › cambiás de mes.',
+      demo: '<div class="btn sec" style="min-height:44px;font-size:16px">Ver asistencias</div>' +
+        '<div class="alumno" style="padding-right:14px"><span class="nom"><b>Maria Pia</b><span class="estado ok">Vino a 3 de 4 clases</span><span class="muted chico">2/11 · 4/11 · 6/11</span></span></div>' +
+        '<div class="alumno" style="padding-right:14px"><span class="nom"><b>Gustavo</b><span class="estado mal">No vino este mes</span></span></div>' }],
+    'Clases nuevas y horarios': [
+      { v: 3, t: 'Clases nuevas y horarios', p: 'Todo lo de los grupos está en Grupos (abajo a la izquierda). Tocá un grupo para verlo y pasar lista, o el lápiz al costado para cambiarle los días o la hora, o cerrarlo. Para abrir una clase nueva, tocá "+ Nueva clase" abajo de los grupos.',
+      demo: '<div class="btn" style="font-size:15px">+ Nueva clase</div>' + demoClase.replace('chip fuerte">Pasar lista', 'chip">Ver grupo') }],
+    'La clase anterior': [
+      { v: 10, t: 'La clase anterior', p: 'Adentro de un grupo, tocá la flecha ‹ al lado de la fecha para ir a la clase anterior. Si te olvidaste de pasar lista o de sumar a alguien que vino a recuperar, hacelo ahí: queda con la fecha de ese día. La flecha › te vuelve hacia hoy y también va a clases que todavía no llegaron: ahí no se puede tildar antes, solo anotar quién avisó que falta. Las flechas saltan solo a los días del grupo; si no te lleva al día que buscás, revisá los días con el lápiz del grupo.',
+      demo: '<div class="fecha-nav"><span class="btn sec">‹</span><b>Lunes 2 de noviembre</b><span class="btn sec">›</span></div>' }],
+    'Grupos que hoy no tienen clase': [
+      { v: 10, t: 'Grupos que hoy no tienen clase', p: 'Si entrás a un grupo que hoy no tiene clase (de los de abajo en Grupos), ves su lista pero no podés marcar presentes: arriba aparece un aviso en naranja. Así no quedan presentes en un día sin clase. Si querías otro grupo, volvé con "‹ Grupos". Para ver su última clase, tocá la flecha ‹.',
+      demo: '<p class="franja">Este grupo no tiene clase hoy (lunes), así que no se puede pasar lista.</p>' }]
+  };
+  function pasos() { return beta ? [].concat.apply([], TUTO.map(function (x) { return TUTO_BETA[x.t] || [x]; })) : TUTO; }
   function vTutorial() {
-    var i = S.tuto, s = TUTO[i], nov = S.tutoNovedad, ultimo = nov ? nov.indexOf(i) === nov.length - 1 : i === TUTO.length - 1;
+    var T = pasos(), i = S.tuto, s = T[i], nov = S.tutoNovedad, ultimo = nov ? nov.indexOf(i) === nov.length - 1 : i === T.length - 1;
     return '<div class="tuto-fondo"><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="tuto-t">' +
-      '<div class="tuto-pasos" aria-hidden="true">' + TUTO.map(function (_, k) { return '<span' + (k === i ? ' class="on"' : '') + '></span>'; }).join('') + '</div>' +
+      '<div class="tuto-pasos" aria-hidden="true">' + T.map(function (_, k) { return '<span' + (k === i ? ' class="on"' : '') + '></span>'; }).join('') + '</div>' +
       (S.tutoNovedad ? '<span class="chip fuerte" style="align-self:flex-start">Nuevo en la app</span>' : '') +
       (s.arriba ? '<div style="display:flex;justify-content:center">' + logo('grande') + '</div>' : '') +
       '<h2 id="tuto-t">' + esc(s.t) + '</h2><p>' + esc(s.p) + '</p>' +
       (s.demo ? '<div class="demo" aria-hidden="true">' + s.demo + '</div>' : '') +
       '<div class="dos">' + (i > 0 && !S.tutoNovedad ? '<button class="btn sec" data-a="tutoAnt">Atrás</button>' : (S.tutoNovedad ? '<button class="btn sec" data-a="tutoAbrir">Ver todo</button>' : '<button class="btn sec" data-a="tutoCerrar">Saltar</button>')) +
       '<button class="btn" id="tuto-sig" data-a="' + (ultimo ? 'tutoCerrar' : 'tutoSig') + '">' + (nov ? (ultimo ? 'Entendido' : 'Siguiente') : (ultimo ? 'Empezar' : 'Siguiente')) + '</button></div>' +
-      '<p class="chico muted" style="text-align:center;font-size:14px">' + (nov ? (nov.length > 1 ? 'Novedad ' + (nov.indexOf(i) + 1) + ' de ' + nov.length : '') : 'Paso ' + (i + 1) + ' de ' + TUTO.length) + '</p>' + '</div></div>';
+      '<p class="chico muted" style="text-align:center;font-size:14px">' + (nov ? (nov.length > 1 ? 'Novedad ' + (nov.indexOf(i) + 1) + ' de ' + nov.length : '') : 'Paso ' + (i + 1) + ' de ' + T.length) + '</p>' + '</div></div>';
   }
 
-  // Lista compacta (25/12), o la de antes si a Héctor le cuesta verla. Por celular.
-  var LISTA_LS = 'taichi_lista', compacta = true;
-  try { compacta = localStorage.getItem(LISTA_LS) !== 'antes'; } catch (e) {}
+  // Versión nueva (beta, 25/12), por celular y apagada de fábrica. Apagada, la app es la de siempre.
+  var BETA_LS = 'taichi_beta', beta = false;
+  try { beta = localStorage.getItem(BETA_LS) === '1'; } catch (e) {}
 
   // ---------- Render ----------
   var app = document.getElementById('app');
@@ -1630,7 +1663,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
         var visto = tutoVersion();
         if (!visto) { S.tutoAuto = true; S.tuto = 0; }
         else if (visto < TUTO_VER) {
-          var nuevos = []; TUTO.forEach(function (x, k) { if (x.v > visto) nuevos.push(k); });
+          var nuevos = []; pasos().forEach(function (x, k) { if (x.v > visto) nuevos.push(k); });
           if (nuevos.length) { S.tutoAuto = true; S.tuto = nuevos[0]; S.tutoNovedad = nuevos; } else marcarTutoVisto();
         }
       }
@@ -1643,7 +1676,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     }
     // Para la compu: qué pantalla es (y si es de las anchas, con listas en columnas).
     var cl = (S.vista === 'conectar' || !cfg) ? 'conectar' : !D ? 'cargando' : (S.vista === 'cobro' && S.pago) ? 'pago' : S.vista;
-    app.className = 'v-' + cl + ({ hoy: 1, grupos: 1, lista: 1, alumnos: 1, cobro: 1, panel: 1, asist: 1 }[cl] ? ' ancho' : '') + (compacta ? ' compacta' : '');
+    app.className = 'v-' + cl + ({ hoy: 1, grupos: 1, lista: 1, alumnos: 1, cobro: 1, panel: 1, asist: 1 }[cl] ? ' ancho' : '') + (beta ? ' beta' : '');
     app.innerHTML = h;
     if (bajado) { cuadro = document.querySelector('.tuto'); if (cuadro) cuadro.scrollTop = bajado; }
     if (foco) {
@@ -1770,7 +1803,17 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
       });
     },
     mas: function () { S.mas = !S.mas; render(); },
-    compacta: function () { compacta = !compacta; try { localStorage.setItem(LISTA_LS, compacta ? '' : 'antes'); } catch (e) {} render(); },
+    beta: function () {
+      beta = !beta; S.mas = false;
+      try { localStorage.setItem(BETA_LS, beta ? '1' : '0'); } catch (e) {}
+      // La primera vez que se prende, se explica lo nuevo.
+      var visto = true; try { visto = localStorage.getItem('taichi_beta_visto') === '1'; localStorage.setItem('taichi_beta_visto', '1'); } catch (e) {}
+      if (beta && !visto) {
+        var nuevos = []; pasos().forEach(function (x, k) { if (x.n) nuevos.push(k); });
+        S.tuto = nuevos[0]; S.tutoNovedad = nuevos;
+      }
+      render();
+    },
     hoja: function (d) { abrirHoja(d.id, d.mes || mesDe(hoy())); },
     hojaMes: function (d) { abrirHoja(S.hoja.aid, d.m); },
     hojaCerrar: function () { S.hoja = null; render(); },
@@ -1885,7 +1928,7 @@ header .fila { flex-wrap: wrap; row-gap: 8px; }
     },
     tutoSig: function () {
       var nov = S.tutoNovedad;
-      S.tuto = nov ? nov[Math.min(nov.length - 1, nov.indexOf(S.tuto) + 1)] : Math.min(TUTO.length - 1, S.tuto + 1); render();
+      S.tuto = nov ? nov[Math.min(nov.length - 1, nov.indexOf(S.tuto) + 1)] : Math.min(pasos().length - 1, S.tuto + 1); render();
     },
     tutoAnt: function () { S.tuto = Math.max(0, S.tuto - 1); render(); },
     tutoCerrar: function () { S.tuto = null; S.tutoNovedad = false; marcarTutoVisto(); render(); },
